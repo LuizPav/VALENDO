@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T21:16:30Z",
+  "title": "Design System: AnimeQuiz",
+  "extensions": {
+    "colorMeta": {
+      "carbon-ink": {
+        "role": "neutral",
+        "displayName": "Carbon Ink",
+        "canonical": "#101115",
+        "tonalRamp": [
+          "#07080a",
+          "#101115",
+          "#181a21",
+          "#252834",
+          "#3c4152",
+          "#656c82",
+          "#a8aeb9",
+          "#f4f1ea"
+        ]
+      },
+      "studio-slate": {
+        "role": "neutral",
+        "displayName": "Studio Slate",
+        "canonical": "#16181f",
+        "tonalRamp": [
+          "#0b0c10",
+          "#16181f",
+          "#1e212b",
+          "#2b2f3c",
+          "#42485b",
+          "#6c7388",
+          "#aeb4c2",
+          "#eef0f4"
+        ]
+      },
+      "panel-raised": {
+        "role": "neutral",
+        "displayName": "Panel Raised",
+        "canonical": "#1c1f29",
+        "tonalRamp": [
+          "#0e1016",
+          "#1c1f29",
+          "#252936",
+          "#353b4d",
+          "#4e566d",
+          "#788097",
+          "#b5bccb",
+          "#f1f3f7"
+        ]
+      },
+      "input-well": {
+        "role": "neutral",
+        "displayName": "Input Well",
+        "canonical": "#0c0d11",
+        "tonalRamp": [
+          "#050608",
+          "#0c0d11",
+          "#14161d",
+          "#222530",
+          "#383d4d",
+          "#60677c",
+          "#9da4b5",
+          "#e8ebf0"
+        ]
+      },
+      "hairline-border": {
+        "role": "neutral",
+        "displayName": "Hairline Border",
+        "canonical": "#2b2f3c",
+        "tonalRamp": [
+          "#111319",
+          "#1d2029",
+          "#2b2f3c",
+          "#3d4356",
+          "#586077",
+          "#8189a0",
+          "#b8becd",
+          "#eceef3"
+        ]
+      },
+      "strong-border": {
+        "role": "neutral",
+        "displayName": "Strong Border",
+        "canonical": "#3d4356",
+        "tonalRamp": [
+          "#161820",
+          "#262a37",
+          "#3d4356",
+          "#525a72",
+          "#6f7892",
+          "#959db4",
+          "#c4cad8",
+          "#f0f2f6"
+        ]
+      },
+      "paper-ink": {
+        "role": "neutral",
+        "displayName": "Paper Ink",
+        "canonical": "#f4f1ea",
+        "tonalRamp": [
+          "#1f1e1b",
+          "#383631",
+          "#57544d",
+          "#7a766d",
+          "#a39f95",
+          "#ccc8be",
+          "#e5e1d8",
+          "#f4f1ea"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#a8aeb9",
+        "tonalRamp": [
+          "#181a1f",
+          "#2d3038",
+          "#484d59",
+          "#696f7d",
+          "#89909f",
+          "#a8aeb9",
+          "#cfd3dc",
+          "#f0f2f5"
+        ]
+      },
+      "placeholder-ink": {
+        "role": "neutral",
+        "displayName": "Placeholder Ink",
+        "canonical": "#8b92a1",
+        "tonalRamp": [
+          "#15171c",
+          "#292c36",
+          "#424755",
+          "#5f6678",
+          "#767e90",
+          "#8b92a1",
+          "#bcc1cc",
+          "#eceef2"
+        ]
+      },
+      "broadcast-vermilion": {
+        "role": "primary",
+        "displayName": "Broadcast Vermilion",
+        "canonical": "#d41640",
+        "tonalRamp": [
+          "#3b0714",
+          "#6e0c22",
+          "#a31131",
+          "#d41640",
+          "#e6395f",
+          "#f06a87",
+          "#f8a5b7",
+          "#fde2e8"
+        ]
+      },
+      "broadcast-vermilion-deep": {
+        "role": "primary",
+        "displayName": "Broadcast Vermilion Deep",
+        "canonical": "#b81136",
+        "tonalRamp": [
+          "#330510",
+          "#61091d",
+          "#8f0d2a",
+          "#b81136",
+          "#d63055",
+          "#e86380",
+          "#f5a0b3",
+          "#fde0e7"
+        ]
+      },
+      "signal-gold": {
+        "role": "secondary",
+        "displayName": "Signal Gold",
+        "canonical": "#eab308",
+        "tonalRamp": [
+          "#382902",
+          "#694d04",
+          "#9e7506",
+          "#ca9a07",
+          "#eab308",
+          "#f4c940",
+          "#fae087",
+          "#fef6d6"
+        ]
+      },
+      "signal-gold-deep": {
+        "role": "secondary",
+        "displayName": "Signal Gold Deep",
+        "canonical": "#d4a007",
+        "tonalRamp": [
+          "#332502",
+          "#5e4503",
+          "#8f6905",
+          "#b88a06",
+          "#d4a007",
+          "#e8bb38",
+          "#f5d77d",
+          "#fdf3d1"
+        ]
+      },
+      "hit-emerald": {
+        "role": "tertiary",
+        "displayName": "Hit Emerald",
+        "canonical": "#10b981",
+        "tonalRamp": [
+          "#042f21",
+          "#06573d",
+          "#09855d",
+          "#10b981",
+          "#34d399",
+          "#6ee7b7",
+          "#a7f3d0",
+          "#e6fbf1"
+        ]
+      },
+      "hit-mint": {
+        "role": "tertiary",
+        "displayName": "Hit Mint",
+        "canonical": "#6ee7b7",
+        "tonalRamp": [
+          "#053324",
+          "#095e43",
+          "#0f8c64",
+          "#18ba87",
+          "#42d4a5",
+          "#6ee7b7",
+          "#b0f4da",
+          "#eafcf5"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Home hero headline."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Brand lockup, round reveal anime/character title, and podium heading."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel titles, round header, and action section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "UI controls, descriptions, autocomplete suggestions, and player names."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase form labels and metadata keys."
+      },
+      "mono": {
+        "displayName": "Mono Data",
+        "purpose": "Room codes, tabular scores, counters, keyboard hints, and 30s timecodes."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "control-snap",
+        "value": "0.12s ease",
+        "purpose": "Fast button, border, and chip state transitions."
+      },
+      {
+        "name": "progress-fill",
+        "value": "0.2s ease",
+        "purpose": "Response and media progress bar fills."
+      },
+      {
+        "name": "wrong-shake",
+        "value": "0.24s ease",
+        "purpose": "Brief horizontal feedback shake on wrong single-attempt guess (disabled under reduced-motion)."
+      },
+      {
+        "name": "spinner-spin",
+        "value": "0.75s linear infinite",
+        "purpose": "Loading indicator during round media fetch and 15s podium return."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "laptop-compact",
+        "value": "1060px"
+      },
+      {
+        "name": "single-column",
+        "value": "760px"
+      },
+      {
+        "name": "mobile",
+        "value": "600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary vermilion commit button for Create Room, Start Match, Submit Guess, and Next Round.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Iniciar Partida</button>",
+      "css": ".ds-btn-primary { font-family: 'Manrope', system-ui, sans-serif; font-weight: 700; font-size: 0.94rem; min-height: 44px; padding: 10px 18px; border-radius: 6px; border: 1px solid transparent; background: #d41640; color: #ffffff; cursor: pointer; transition: background-color 0.12s ease; } .ds-btn-primary:hover { background: #b81136; } .ds-btn-primary:focus-visible { outline: 2px solid #eab308; outline-offset: 2px; }"
+    },
+    {
+      "name": "Signal Gold Button",
+      "kind": "button",
+      "refersTo": "button-gold",
+      "description": "High-contrast secondary trigger for Join Room, Copy Invite Link, Skip Round, and Play Opening.",
+      "html": "<button type=\"button\" class=\"ds-btn-gold\">Pular</button>",
+      "css": ".ds-btn-gold { font-family: 'Manrope', system-ui, sans-serif; font-weight: 800; font-size: 0.94rem; min-height: 44px; padding: 10px 18px; border-radius: 6px; border: 1px solid transparent; background: #eab308; color: #101115; cursor: pointer; transition: background-color 0.12s ease; } .ds-btn-gold:hover { background: #d4a007; } .ds-btn-gold:focus-visible { outline: 2px solid #f4f1ea; outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Utility Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Low-emphasis slate trigger for Help, Leave Room, Copy Code, and Reset Filters.",
+      "html": "<button type=\"button\" class=\"ds-btn-ghost\">Como jogar</button>",
+      "css": ".ds-btn-ghost { font-family: 'Manrope', system-ui, sans-serif; font-weight: 700; font-size: 0.88rem; min-height: 44px; padding: 8px 14px; border-radius: 6px; border: 1px solid #3d4356; background: #1c1f29; color: #f4f1ea; cursor: pointer; transition: background-color 0.12s ease, border-color 0.12s ease; } .ds-btn-ghost:hover { background: #252936; border-color: #525a72; } .ds-btn-ghost:focus-visible { outline: 2px solid #eab308; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input & Combobox Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Recessed input well with high-contrast placeholder and Signal Gold focus border.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Digite o nome do anime (inglês ou romaji)...\" />",
+      "css": ".ds-input { font-family: 'Manrope', system-ui, sans-serif; font-size: 1rem; min-height: 44px; width: 100%; padding: 11px 14px; border-radius: 6px; border: 1px solid #3d4356; background: #0c0d11; color: #f4f1ea; outline: none; } .ds-input::placeholder { color: #8b92a1; } .ds-input:focus { border-color: #eab308; }"
+    },
+    {
+      "name": "Broadcast Topbar Lockup",
+      "kind": "nav",
+      "description": "Slim studio broadcast header with NO AR vermilion mark, Barlow Condensed wordmark, and 2px vermilion rule.",
+      "html": "<header class=\"ds-topbar\"><div class=\"ds-brand\"><span class=\"ds-on-air\">NO AR</span><span class=\"ds-wordmark\">ANIMEQUIZ</span></div><span class=\"ds-room-tag\">SALA K7M2</span></header>",
+      "css": ".ds-topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #101115; border-bottom: 2px solid #d41640; color: #f4f1ea; } .ds-brand { display: flex; align-items: center; gap: 10px; } .ds-on-air { background: #d41640; color: #ffffff; font-family: 'Barlow Condensed', system-ui, sans-serif; font-weight: 800; font-size: 0.9rem; letter-spacing: 0.08em; padding: 3px 9px; border-radius: 4px; } .ds-wordmark { font-family: 'Barlow Condensed', system-ui, sans-serif; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.02em; } .ds-room-tag { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; font-weight: 700; padding: 6px 10px; border-radius: 6px; background: #1c1f29; border: 1px solid #3d4356; color: #eab308; }"
+    },
+    {
+      "name": "Broadcast Viewfinder Stage",
+      "kind": "custom",
+      "description": "Signature square-cornered 16:9 media frame with vermilion corner ticks.",
+      "html": "<div class=\"ds-viewfinder\"><span class=\"ds-tick ds-tl\"></span><span class=\"ds-tick ds-tr\"></span><span class=\"ds-tick ds-bl\"></span><span class=\"ds-tick ds-br\"></span><span class=\"ds-stage-label\">RODADA 01 / 10</span></div>",
+      "css": ".ds-viewfinder { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #08090c; border: 1px solid #2b2f3c; display: grid; place-items: center; } .ds-tick { position: absolute; width: 14px; height: 14px; border-color: #d41640; border-style: solid; } .ds-tl { top: 0; left: 0; border-width: 2px 0 0 2px; } .ds-tr { top: 0; right: 0; border-width: 2px 2px 0 0; } .ds-bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; } .ds-br { bottom: 0; right: 0; border-width: 0 2px 2px 0; } .ds-stage-label { font-family: 'Barlow Condensed', system-ui, sans-serif; font-size: 1.4rem; font-weight: 800; color: #eab308; letter-spacing: 0.04em; }"
+    },
+    {
+      "name": "Preset Filter Chip",
+      "kind": "chip",
+      "description": "Monospace quick-select chip for round count and minimum release year.",
+      "html": "<div class=\"ds-chips\"><button type=\"button\" class=\"ds-chip ds-chip-active\">10</button><button type=\"button\" class=\"ds-chip\">20</button></div>",
+      "css": ".ds-chips { display: flex; gap: 6px; } .ds-chip { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; font-weight: 700; min-height: 40px; padding: 6px 12px; border-radius: 6px; border: 1px solid #3d4356; background: #1c1f29; color: #a8aeb9; cursor: pointer; } .ds-chip:hover { color: #f4f1ea; } .ds-chip-active, .ds-chip-active:hover { background: #eab308; border-color: #eab308; color: #101115; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Late-Night Broadcast Eyecatch",
+    "overview": "AnimeQuiz borrows its visual discipline from late-night Japanese anime television broadcasts and mid-episode eyecatch title cards: matte carbon-ink surfaces keep the screening room quiet so the 16:9 anime frame or character artwork commands every ounce of color and attention. Controls snap with zero decorative blur, zero sluggish transitions, and unmistakable contrast built for 2–4 friends racing on desktop Discord calls and mobile phones in dim rooms.\n\nThe system explicitly rejects generic dark-glass purple/cyan SaaS aesthetics, gradient headline text, ambient glowing background orbs, eyebrow kickers stacked over headings, and raw emojis used as UI icons.",
+    "keyCharacteristics": [
+      "Matte carbon-ink dark ground (#101115) that protects night-time eyes and lets full-color anime stills lead",
+      "High-contrast Broadcast Vermilion (#d41640) and Signal Gold (#eab308 with #101115 dark ink) reserved for primary triggers, active state, and first-place hits",
+      "Condensed broadcast display headings (Barlow Condensed) paired with crisp UI sans (Manrope) and tabular data numerals (JetBrains Mono)",
+      "Square-cornered 16:9 viewfinder frame with hairline vermilion corner ticks as the signature motif",
+      "Flat border-defined elevation with snappy state changes and full WCAG AA legibility"
+    ],
+    "rules": [
+      {
+        "name": "The Dark Ink on Gold Rule",
+        "body": "Whenever Signal Gold (#eab308) fills a button, active chip, or badge, foreground text must be Carbon Ink (#101115) across default, hover, and active states — never white or off-white.",
+        "section": "colors"
+      },
+      {
+        "name": "The Quiet Frame Rule",
+        "body": "All ambient surfaces stay neutral matte charcoal (#101115–#1c1f29) with zero colored blurs or gradients behind cards so the anime still or character portrait remains the sole chromatic hero.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single-Elevation Rule",
+        "body": "Every container declares its boundary once with a crisp 1px border (never stacking a border with a soft box-shadow or backdrop blur).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Carbon Ink (#101115) text on every Signal Gold (#eab308) button, active chip, or badge across default and hover states.",
+      "Do keep all mobile interactive controls (<=600px) at min-height: 44px (including .btn-icon, .preset-chip, .btn-link, and .rename-row input).",
+      "Do author UI icons as crisp inline SVGs (stroke-width=\"2\") matching the active foreground ink.",
+      "Do withhold current-round score and tiebreaker speed from room:state until every player responds or skips.",
+      "Do honor @media (prefers-reduced-motion: reduce) by disabling spinner, shake, and equalizer animations."
+    ],
+    "donts": [
+      "Don't introduce purple/cyan gradients, .gradient-text, backdrop-filter glassmorphism, or blurred ambient background orbs.",
+      "Don't place tracked uppercase eyebrow/kicker labels directly above headings.",
+      "Don't combine one-sided colored accent bars (border-left: 3px solid ...) with rounded card corners; use full borders and subtle background tints instead.",
+      "Don't use raw Unicode emojis as UI icons or bright light-mode grounds that disrupt late-night calls.",
+      "Don't expose external media URLs, empty <img src> tags in static HTML, or block right-click on revealed text titles."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "5579a7d7d138533ea51642f47edc927f2751c49bb7b1dff4eebfd7c182b538b0"
+  }
+}
