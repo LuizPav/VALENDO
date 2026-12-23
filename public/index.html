@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnimeQuiz — Quiz Multiplayer de Animes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">🎬</span>
+        <div>
+          <h1>AnimeQuiz</h1>
+          <span class="brand-sub" id="provider-subtitle">Quiz Multiplayer • TMDb + AniList</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="catalog-pill" class="pill pill-muted">Carregando catálogo...</span>
+        <button id="btn-leave-room" class="btn btn-ghost btn-sm hidden">Sair da sala</button>
+      </div>
+    </header>
+
+    <!-- HOME VIEW -->
+    <main id="view-home" class="view">
+      <section class="hero">
+        <h2>Adivinhe o anime pelo <span class="gradient-text">frame do episódio</span></h2>
+        <p>1 tentativa por rodada, sem tempo limite — mas apenas quem acertar primeiro leva o ponto!</p>
+      </section>
+
+      <section class="home-card glass">
+        <div class="field">
+          <label for="input-nickname">Seu apelido</label>
+          <input
+            id="input-nickname"
+            type="text"
+            maxlength="20"
+            placeholder="Ex: Gojo, Luffy, Sakura..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="home-actions">
+          <div class="action-box">
+            <h3>Criar nova sala</h3>
+            <p>Configure rodadas e o tamanho da lista para disputar com seus amigos.</p>
+            <button id="btn-create-room" class="btn btn-primary btn-lg">Criar Sala</button>
+          </div>
+
+          <div class="divider-vertical"><span>ou</span></div>
+
+          <div class="action-box">
+            <h3>Entrar com código</h3>
+            <p>Digite o código de 4 letras enviado pelo anfitrião.</p>
+            <div class="join-row">
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="4"
+                placeholder="ABCD"
+                autocomplete="off"
+              />
+              <button id="btn-join-room" class="btn btn-accent btn-lg">Entrar</button>
+            </div>
+          </div>
+        </div>
+
+        <p id="home-error" class="error-banner hidden"></p>
+      </section>
+    </main>
+
+    <!-- LOBBY VIEW -->
+    <main id="view-lobby" class="view hidden">
+      <div class="lobby-grid">
+        <section class="glass panel">
+          <div class="room-code-header">
+            <div>
+              <span class="label-sm">CÓDIGO DA SALA</span>
+              <div id="lobby-room-code" class="room-code-big">----</div>
+            </div>
+            <div class="invite-buttons">
+              <button id="btn-copy-link" class="btn btn-accent">Copiar link de convite</button>
+              <button id="btn-copy-code" class="btn btn-ghost">Copiar código</button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3>Modo de Jogo</h3>
+            <div id="mode-selector" class="mode-selector mode-selector-3">
+              <button type="button" class="mode-card active" data-mode="anime">
+                <span class="mode-icon">🎬</span>
+                <div class="mode-text">
+                  <strong>Frames de Anime</strong>
+                  <span>Adivinhe pelo frame</span>
+                </div>
+              </button>
+              <button type="button" class="mode-card" data-mode="character">
+                <span class="mode-icon">🧙</span>
+                <div class="mode-text">
+                  <strong>Personagens</strong>
+                  <span>Adivinhe o personagem</span>
+                </div>
+              </button>
+              <button type="button" class="mode-card" data-mode="opening">
+                <span class="mode-icon">🎵</span>
+                <div class="mode-text">
+                  <strong>Openings</strong>
+                  <span>Adivinhe pela abertura (30s)</span>
+                </div>
+              </button>
+            </div>
+
+            <div id="opening-format-wrap" class="opening-format-wrap hidden">
+              <span class="label-sm">FORMATO DA OPENING (LIMITE DE 30 SEGUNDOS)</span>
+              <div id="opening-format-selector" class="format-pills">
+                <button type="button" class="format-pill active" data-format="audio">
+                  🔊 Apenas Áudio
+                </button>
+                <button type="button" class="format-pill" data-format="video">
+                  🎥 Vídeo + Áudio
+                </button>
+              </div>
+            </div>
+
+            <h3 style="margin-top: 18px;">Configurações da Partida</h3>
+            <div class="settings-grid settings-grid-2">
+              <div class="field">
+                <label for="input-rounds">Rodadas (1 a 200)</label>
+                <input
+                  id="input-rounds"
+                  type="number"
+                  min="1"
+                  max="200"
+                  value="10"
+                  inputmode="numeric"
+                />
+                <div id="round-presets" class="preset-chips">
+                  <button type="button" class="preset-chip" data-rounds="5">5</button>
+                  <button type="button" class="preset-chip active" data-rounds="10">10</button>
+                  <button type="button" class="preset-chip" data-rounds="15">15</button>
+                  <button type="button" class="preset-chip" data-rounds="20">20</button>
+                  <button type="button" class="preset-chip" data-rounds="30">30</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="select-pool" id="label-pool">Lista de animes</label>
+                <select id="select-pool">
+                  <option value="60">Top 60 (Mais famosos)</option>
+                  <option value="120">Top 120 (Equilibrado)</option>
+                  <option value="200" selected>Top 200 (Amplo)</option>
+                  <option value="300">Top 300 (Desafiador)</option>
+                  <option value="400">Top 400 (Muito difícil)</option>
+                  <option value="500">Top 500 (Otaku raiz)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="rules-banner">
+              <span>🎯 <strong>1 tentativa</strong> por jogador</span>
+              <span>⚡ <strong>Só o 1º</strong> a acertar marca ponto</span>
+              <span>♾️ <strong>Sem tempo</strong> — acaba quando todos responderem ou pularem</span>
+            </div>
+
+            <p id="lobby-host-hint" class="hint-text"></p>
+          </div>
+
+          <div class="lobby-footer">
+            <button id="btn-start-game" class="btn btn-primary btn-lg hidden">Iniciar Partida</button>
+            <div id="waiting-host-msg" class="waiting-pill hidden">
+              Aguardando o anfitrião iniciar a partida...
+            </div>
+          </div>
+          <p id="lobby-error" class="error-banner hidden"></p>
+        </section>
+
+        <aside class="glass panel">
+          <div class="panel-header">
+            <h3>Jogadores na sala</h3>
+            <span id="lobby-player-count" class="pill">0</span>
+          </div>
+          <ul id="lobby-players" class="player-list"></ul>
+        </aside>
+      </div>
+    </main>
+
+    <!-- GAME VIEW -->
+    <main id="view-game" class="view hidden">
+      <div class="game-grid">
+        <section class="game-stage">
+          <div class="stage-header glass">
+            <div class="round-info">
+              <span class="pill pill-accent" id="game-round-badge">Rodada 1 / 10</span>
+              <span class="pill" id="game-mode-badge">🎬 Anime</span>
+              <span class="pill pill-muted" id="game-room-badge">Sala ----</span>
+            </div>
+            <div class="progress-wrap">
+              <span id="responses-badge" class="pill">Respostas: 0 / 0</span>
+            </div>
+          </div>
+
+          <div class="progress-bar-track">
+            <div id="responses-bar-fill" class="progress-bar-fill"></div>
+          </div>
+
+          <div id="frame-card" class="frame-card glass">
+            <div id="frame-loading" class="frame-loading">
+              <div class="spinner"></div>
+              <p id="frame-loading-text">Buscando imagem aleatória...</p>
+            </div>
+            <canvas id="frame-canvas" class="frame-image hidden" aria-label="Imagem do quiz"></canvas>
+            <video
+              id="opening-video"
+              class="frame-image hidden"
+              playsinline
+              disablepictureinpicture
+              controlslist="nodownload noplaybackrate"
+            ></video>
+            <audio id="opening-audio"></audio>
+            <div id="opening-audio-stage" class="opening-audio-stage hidden">
+              <div class="equalizer" id="audio-equalizer" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <p id="audio-stage-status" class="audio-stage-status">🎵 Tocando Opening (máx. 30s)</p>
+            </div>
+            <div class="frame-shield" aria-hidden="true"></div>
+          </div>
+
+          <!-- OPENING PLAYER CONTROLS (ONLY IN OPENING MODE) -->
+          <div id="opening-controls" class="opening-controls glass hidden">
+            <div class="media-buttons">
+              <button type="button" id="btn-media-toggle" class="btn btn-accent btn-sm">▶ Tocar</button>
+              <button type="button" id="btn-media-replay" class="btn btn-ghost btn-sm" title="Reiniciar trecho de 30s">↺ 0s</button>
+            </div>
+            <div class="media-progress-wrap">
+              <div class="progress-bar-track">
+                <div id="media-progress-fill" class="progress-bar-fill"></div>
+              </div>
+              <span id="media-time-text" class="media-time-text">00:00 / 00:30</span>
+            </div>
+            <div class="media-volume-wrap">
+              <span aria-hidden="true">🔊</span>
+              <input id="input-media-volume" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="Volume" />
+            </div>
+          </div>
+
+          <!-- GUESS + AUTOCOMPLETE BOX -->
+          <div id="guess-box" class="guess-box glass">
+            <div class="autocomplete-wrap">
+              <div class="input-group">
+                <input
+                  id="input-guess"
+                  type="text"
+                  placeholder="Digite o nome do anime (1 tentativa por rodada)..."
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button id="btn-submit-guess" class="btn btn-primary">Chutar</button>
+                <button id="btn-skip" class="btn btn-skip" title="Pular rodada caso não saiba">Pular</button>
+              </div>
+              <ul id="autocomplete-list" class="autocomplete-list hidden" role="listbox"></ul>
+            </div>
+            <p class="guess-hint" id="guess-hint">
+              Você tem apenas <strong>1 tentativa</strong>. Escolha na lista ou clique em <strong>Pular</strong>.
+            </p>
+            <div id="guess-feedback" class="guess-feedback hidden"></div>
+          </div>
+
+          <!-- REVEAL PANEL -->
+          <div id="reveal-box" class="reveal-box glass hidden">
+            <div class="reveal-top">
+              <img id="reveal-poster" class="reveal-poster" alt="Poster do anime" />
+              <div class="reveal-meta">
+                <span class="label-sm">RESPOSTA CORRETA</span>
+                <h3 id="reveal-title">---</h3>
+                <p id="reveal-english" class="reveal-english"></p>
+                <p id="reveal-episode" class="reveal-episode"></p>
+              </div>
+              <div class="reveal-next-wrap">
+                <button id="btn-next-round" class="btn btn-primary hidden">Próxima rodada →</button>
+                <span id="reveal-wait-host" class="waiting-pill-sm hidden">Aguardando anfitrião...</span>
+              </div>
+            </div>
+            <div class="reveal-winners">
+              <span class="label-sm">RESULTADO DA RODADA</span>
+              <ul id="reveal-winners-list" class="winners-list"></ul>
+            </div>
+          </div>
+        </section>
+
+        <aside class="game-sidebar">
+          <div class="glass panel">
+            <div class="panel-header">
+              <h3>Placar ao vivo</h3>
+              <span id="game-player-count" class="pill">0</span>
+            </div>
+            <ul id="game-leaderboard" class="player-list"></ul>
+          </div>
+
+          <div class="glass panel feed-panel">
+            <h3>Atividade</h3>
+            <ul id="event-feed" class="event-feed"></ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- FINISHED VIEW -->
+    <main id="view-finished" class="view hidden">
+      <section class="glass panel finished-panel">
+        <span class="label-sm">FIM DE JOGO</span>
+        <h2>Pontuação Final</h2>
+
+        <div class="finish-countdown-wrap">
+          <div class="finish-countdown-header">
+            <div class="finish-spinner-label">
+              <div class="spinner spinner-sm" aria-hidden="true"></div>
+              <span>Voltando ao lobby em</span>
+            </div>
+            <strong id="finish-timer-text">15s</strong>
+          </div>
+          <div class="progress-bar-track">
+            <div id="finish-timer-bar" class="progress-bar-fill finish-bar-fill"></div>
+          </div>
+        </div>
+
+        <div id="podium" class="podium"></div>
+
+        <ul id="final-ranking" class="player-list final-list"></ul>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
