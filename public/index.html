@@ -6,338 +6,593 @@
   <title>AnimeQuiz — Quiz Multiplayer de Animes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="bg-glow bg-glow-1"></div>
-  <div class="bg-glow bg-glow-2"></div>
-
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-icon">🎬</span>
-        <div>
+        <span class="on-air-badge" aria-hidden="true"><span class="on-air-dot"></span>NO AR</span>
+        <div class="brand-lockup">
           <h1>AnimeQuiz</h1>
-          <span class="brand-sub" id="provider-subtitle">Quiz Multiplayer • TMDb + AniList</span>
+          <span class="brand-tagline">Frames · Personagens · Openings</span>
         </div>
       </div>
+
       <div class="topbar-right">
-        <span id="catalog-pill" class="pill pill-muted">Carregando catálogo...</span>
-        <button id="btn-leave-room" class="btn btn-ghost btn-sm hidden">Sair da sala</button>
+        <span id="catalog-pill" class="status-pill hidden" role="status" aria-live="polite">Carregando catálogo...</span>
+        <span id="topbar-room-code" class="room-tag hidden">SALA ----</span>
+        <button type="button" id="btn-help" class="btn btn-ghost btn-sm" aria-haspopup="dialog">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Como jogar</span>
+        </button>
+        <button type="button" id="btn-return-lobby" class="btn btn-ghost btn-sm hidden">Voltar ao lobby</button>
+        <button type="button" id="btn-leave-room" class="btn btn-ghost btn-sm hidden">Sair da sala</button>
       </div>
     </header>
 
-    <!-- HOME VIEW -->
-    <main id="view-home" class="view">
-      <section class="hero">
-        <h2>Adivinhe o anime pelo <span class="gradient-text">frame do episódio</span></h2>
-        <p>1 tentativa por rodada, sem tempo limite — mas apenas quem acertar primeiro leva o ponto!</p>
-      </section>
+    <div id="connection-banner" class="connection-banner hidden" role="alert" aria-live="assertive">
+      Conexão perdida. Tentando reconectar à sala...
+    </div>
 
-      <section class="home-card glass">
-        <div class="field">
-          <label for="input-nickname">Seu apelido</label>
-          <input
-            id="input-nickname"
-            type="text"
-            maxlength="20"
-            placeholder="Ex: Gojo, Luffy, Sakura..."
-            autocomplete="off"
-          />
+    <main id="app-main">
+      <!-- HOME VIEW -->
+      <section id="view-home" class="view" aria-labelledby="home-title">
+        <div class="hero">
+          <h2 id="home-title">Adivinhe animes por frames, personagens ou openings</h2>
+          <p>Entre sem cadastro com seus amigos, chute em tentativa única e dispute quem reconhece cada cena primeiro.</p>
         </div>
 
-        <div class="home-actions">
-          <div class="action-box">
-            <h3>Criar nova sala</h3>
-            <p>Configure rodadas e o tamanho da lista para disputar com seus amigos.</p>
-            <button id="btn-create-room" class="btn btn-primary btn-lg">Criar Sala</button>
-          </div>
-
-          <div class="divider-vertical"><span>ou</span></div>
-
-          <div class="action-box">
-            <h3>Entrar com código</h3>
-            <p>Digite o código de 4 letras enviado pelo anfitrião.</p>
-            <div class="join-row">
+        <!-- Standard Home Card (Create or Join) -->
+        <div id="home-standard-card" class="surface home-card">
+          <form id="form-home-nick" class="nick-form" novalidate>
+            <div class="field">
+              <label for="input-nickname">Seu apelido <span class="label-opt">(opcional)</span></label>
               <input
-                id="input-room-code"
+                id="input-nickname"
                 type="text"
-                maxlength="4"
-                placeholder="ABCD"
-                autocomplete="off"
+                maxlength="20"
+                placeholder="Ex: Gojo, Luffy, Sakura..."
+                autocomplete="nickname"
+                enterkeyhint="done"
               />
-              <button id="btn-join-room" class="btn btn-accent btn-lg">Entrar</button>
             </div>
-          </div>
-        </div>
+          </form>
 
-        <p id="home-error" class="error-banner hidden"></p>
-      </section>
-    </main>
-
-    <!-- LOBBY VIEW -->
-    <main id="view-lobby" class="view hidden">
-      <div class="lobby-grid">
-        <section class="glass panel">
-          <div class="room-code-header">
-            <div>
-              <span class="label-sm">CÓDIGO DA SALA</span>
-              <div id="lobby-room-code" class="room-code-big">----</div>
-            </div>
-            <div class="invite-buttons">
-              <button id="btn-copy-link" class="btn btn-accent">Copiar link de convite</button>
-              <button id="btn-copy-code" class="btn btn-ghost">Copiar código</button>
-            </div>
-          </div>
-
-          <div class="settings-section">
-            <h3>Modo de Jogo</h3>
-            <div id="mode-selector" class="mode-selector mode-selector-3">
-              <button type="button" class="mode-card active" data-mode="anime">
-                <span class="mode-icon">🎬</span>
-                <div class="mode-text">
-                  <strong>Frames de Anime</strong>
-                  <span>Adivinhe pelo frame</span>
-                </div>
-              </button>
-              <button type="button" class="mode-card" data-mode="character">
-                <span class="mode-icon">🧙</span>
-                <div class="mode-text">
-                  <strong>Personagens</strong>
-                  <span>Adivinhe o personagem</span>
-                </div>
-              </button>
-              <button type="button" class="mode-card" data-mode="opening">
-                <span class="mode-icon">🎵</span>
-                <div class="mode-text">
-                  <strong>Openings</strong>
-                  <span>Adivinhe pela abertura (30s)</span>
-                </div>
-              </button>
+          <div class="home-actions">
+            <div class="action-box">
+              <h3>Criar nova sala</h3>
+              <p>Escolha entre Frames, Personagens ou Openings, ajuste filtros e mande o link na call.</p>
+              <button type="button" id="btn-create-room" class="btn btn-primary btn-lg">Criar Sala</button>
             </div>
 
-            <div id="opening-format-wrap" class="opening-format-wrap hidden">
-              <span class="label-sm">FORMATO DA OPENING (LIMITE DE 30 SEGUNDOS)</span>
-              <div id="opening-format-selector" class="format-pills">
-                <button type="button" class="format-pill active" data-format="audio">
-                  🔊 Apenas Áudio
-                </button>
-                <button type="button" class="format-pill" data-format="video">
-                  🎥 Vídeo + Áudio
-                </button>
-              </div>
-            </div>
+            <div class="divider-mid" aria-hidden="true"><span>ou</span></div>
 
-            <h3 style="margin-top: 18px;">Configurações da Partida</h3>
-            <div class="settings-grid settings-grid-2">
-              <div class="field">
-                <label for="input-rounds">Rodadas (1 a 200)</label>
+            <form id="form-join-room" class="action-box" novalidate>
+              <h3>Entrar com código</h3>
+              <p>Digite o código de 4 caracteres ou cole o link de convite enviado pelo anfitrião.</p>
+              <div class="join-row">
+                <label for="input-room-code" class="sr-only">Código da sala</label>
                 <input
-                  id="input-rounds"
-                  type="number"
-                  min="1"
-                  max="200"
-                  value="10"
-                  inputmode="numeric"
-                />
-                <div id="round-presets" class="preset-chips">
-                  <button type="button" class="preset-chip" data-rounds="5">5</button>
-                  <button type="button" class="preset-chip active" data-rounds="10">10</button>
-                  <button type="button" class="preset-chip" data-rounds="15">15</button>
-                  <button type="button" class="preset-chip" data-rounds="20">20</button>
-                  <button type="button" class="preset-chip" data-rounds="30">30</button>
-                </div>
-              </div>
-              <div class="field">
-                <label for="select-pool" id="label-pool">Lista de animes</label>
-                <select id="select-pool">
-                  <option value="60">Top 60 (Mais famosos)</option>
-                  <option value="120">Top 120 (Equilibrado)</option>
-                  <option value="200" selected>Top 200 (Amplo)</option>
-                  <option value="300">Top 300 (Desafiador)</option>
-                  <option value="400">Top 400 (Muito difícil)</option>
-                  <option value="500">Top 500 (Otaku raiz)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="rules-banner">
-              <span>🎯 <strong>1 tentativa</strong> por jogador</span>
-              <span>⚡ <strong>Só o 1º</strong> a acertar marca ponto</span>
-              <span>♾️ <strong>Sem tempo</strong> — acaba quando todos responderem ou pularem</span>
-            </div>
-
-            <p id="lobby-host-hint" class="hint-text"></p>
-          </div>
-
-          <div class="lobby-footer">
-            <button id="btn-start-game" class="btn btn-primary btn-lg hidden">Iniciar Partida</button>
-            <div id="waiting-host-msg" class="waiting-pill hidden">
-              Aguardando o anfitrião iniciar a partida...
-            </div>
-          </div>
-          <p id="lobby-error" class="error-banner hidden"></p>
-        </section>
-
-        <aside class="glass panel">
-          <div class="panel-header">
-            <h3>Jogadores na sala</h3>
-            <span id="lobby-player-count" class="pill">0</span>
-          </div>
-          <ul id="lobby-players" class="player-list"></ul>
-        </aside>
-      </div>
-    </main>
-
-    <!-- GAME VIEW -->
-    <main id="view-game" class="view hidden">
-      <div class="game-grid">
-        <section class="game-stage">
-          <div class="stage-header glass">
-            <div class="round-info">
-              <span class="pill pill-accent" id="game-round-badge">Rodada 1 / 10</span>
-              <span class="pill" id="game-mode-badge">🎬 Anime</span>
-              <span class="pill pill-muted" id="game-room-badge">Sala ----</span>
-            </div>
-            <div class="progress-wrap">
-              <span id="responses-badge" class="pill">Respostas: 0 / 0</span>
-            </div>
-          </div>
-
-          <div class="progress-bar-track">
-            <div id="responses-bar-fill" class="progress-bar-fill"></div>
-          </div>
-
-          <div id="frame-card" class="frame-card glass">
-            <div id="frame-loading" class="frame-loading">
-              <div class="spinner"></div>
-              <p id="frame-loading-text">Buscando imagem aleatória...</p>
-            </div>
-            <canvas id="frame-canvas" class="frame-image hidden" aria-label="Imagem do quiz"></canvas>
-            <video
-              id="opening-video"
-              class="frame-image hidden"
-              playsinline
-              disablepictureinpicture
-              controlslist="nodownload noplaybackrate"
-            ></video>
-            <audio id="opening-audio"></audio>
-            <div id="opening-audio-stage" class="opening-audio-stage hidden">
-              <div class="equalizer" id="audio-equalizer" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-              </div>
-              <p id="audio-stage-status" class="audio-stage-status">🎵 Tocando Opening (máx. 30s)</p>
-            </div>
-            <div class="frame-shield" aria-hidden="true"></div>
-          </div>
-
-          <!-- OPENING PLAYER CONTROLS (ONLY IN OPENING MODE) -->
-          <div id="opening-controls" class="opening-controls glass hidden">
-            <div class="media-buttons">
-              <button type="button" id="btn-media-toggle" class="btn btn-accent btn-sm">▶ Tocar</button>
-              <button type="button" id="btn-media-replay" class="btn btn-ghost btn-sm" title="Reiniciar trecho de 30s">↺ 0s</button>
-            </div>
-            <div class="media-progress-wrap">
-              <div class="progress-bar-track">
-                <div id="media-progress-fill" class="progress-bar-fill"></div>
-              </div>
-              <span id="media-time-text" class="media-time-text">00:00 / 00:30</span>
-            </div>
-            <div class="media-volume-wrap">
-              <span aria-hidden="true">🔊</span>
-              <input id="input-media-volume" type="range" min="0" max="1" step="0.05" value="0.7" aria-label="Volume" />
-            </div>
-          </div>
-
-          <!-- GUESS + AUTOCOMPLETE BOX -->
-          <div id="guess-box" class="guess-box glass">
-            <div class="autocomplete-wrap">
-              <div class="input-group">
-                <input
-                  id="input-guess"
+                  id="input-room-code"
                   type="text"
-                  placeholder="Digite o nome do anime (1 tentativa por rodada)..."
+                  maxlength="4"
+                  placeholder="ABCD"
                   autocomplete="off"
+                  autocapitalize="characters"
                   spellcheck="false"
+                  aria-describedby="join-error"
                 />
-                <button id="btn-submit-guess" class="btn btn-primary">Chutar</button>
-                <button id="btn-skip" class="btn btn-skip" title="Pular rodada caso não saiba">Pular</button>
+                <button type="submit" id="btn-join-room" class="btn btn-gold btn-lg">Entrar</button>
               </div>
-              <ul id="autocomplete-list" class="autocomplete-list hidden" role="listbox"></ul>
-            </div>
-            <p class="guess-hint" id="guess-hint">
-              Você tem apenas <strong>1 tentativa</strong>. Escolha na lista ou clique em <strong>Pular</strong>.
-            </p>
-            <div id="guess-feedback" class="guess-feedback hidden"></div>
+              <p id="join-error" class="error-banner error-inline hidden" role="alert"></p>
+            </form>
           </div>
 
-          <!-- REVEAL PANEL -->
-          <div id="reveal-box" class="reveal-box glass hidden">
-            <div class="reveal-top">
-              <img id="reveal-poster" class="reveal-poster" alt="Poster do anime" />
-              <div class="reveal-meta">
-                <span class="label-sm">RESPOSTA CORRETA</span>
-                <h3 id="reveal-title">---</h3>
-                <p id="reveal-english" class="reveal-english"></p>
-                <p id="reveal-episode" class="reveal-episode"></p>
-              </div>
-              <div class="reveal-next-wrap">
-                <button id="btn-next-round" class="btn btn-primary hidden">Próxima rodada →</button>
-                <span id="reveal-wait-host" class="waiting-pill-sm hidden">Aguardando anfitrião...</span>
-              </div>
-            </div>
-            <div class="reveal-winners">
-              <span class="label-sm">RESULTADO DA RODADA</span>
-              <ul id="reveal-winners-list" class="winners-list"></ul>
-            </div>
-          </div>
-        </section>
-
-        <aside class="game-sidebar">
-          <div class="glass panel">
-            <div class="panel-header">
-              <h3>Placar ao vivo</h3>
-              <span id="game-player-count" class="pill">0</span>
-            </div>
-            <ul id="game-leaderboard" class="player-list"></ul>
-          </div>
-
-          <div class="glass panel feed-panel">
-            <h3>Atividade</h3>
-            <ul id="event-feed" class="event-feed"></ul>
-          </div>
-        </aside>
-      </div>
-    </main>
-
-    <!-- FINISHED VIEW -->
-    <main id="view-finished" class="view hidden">
-      <section class="glass panel finished-panel">
-        <span class="label-sm">FIM DE JOGO</span>
-        <h2>Pontuação Final</h2>
-
-        <div class="finish-countdown-wrap">
-          <div class="finish-countdown-header">
-            <div class="finish-spinner-label">
-              <div class="spinner spinner-sm" aria-hidden="true"></div>
-              <span>Voltando ao lobby em</span>
-            </div>
-            <strong id="finish-timer-text">15s</strong>
-          </div>
-          <div class="progress-bar-track">
-            <div id="finish-timer-bar" class="progress-bar-fill finish-bar-fill"></div>
-          </div>
+          <p id="home-error" class="error-banner hidden" role="alert"></p>
         </div>
 
-        <div id="podium" class="podium"></div>
+        <!-- Focused Invite Card (when ?room=XXXX is in URL) -->
+        <div id="home-invite-card" class="surface home-card invite-card hidden">
+          <div class="invite-hero-row">
+            <div>
+              <h3>Entrar na sala <span id="invite-code-display" class="mono-accent">----</span></h3>
+              <p id="invite-status-text" class="muted-text">Escolha seu apelido e clique em Entrar para se juntar aos seus amigos.</p>
+            </div>
+          </div>
 
-        <ul id="final-ranking" class="player-list final-list"></ul>
+          <form id="form-invite-join" class="invite-form" novalidate>
+            <div class="field">
+              <label for="input-invite-nickname">Seu apelido <span class="label-opt">(opcional)</span></label>
+              <input
+                id="input-invite-nickname"
+                type="text"
+                maxlength="20"
+                placeholder="Ex: Gojo, Luffy, Sakura..."
+                autocomplete="nickname"
+                enterkeyhint="go"
+              />
+            </div>
+            <button type="submit" id="btn-invite-join" class="btn btn-primary btn-lg">Entrar na sala</button>
+          </form>
+
+          <p id="invite-error" class="error-banner hidden" role="alert"></p>
+
+          <!-- Expired / Full Invite Recovery State -->
+          <div id="invite-unavailable-state" class="invite-unavailable hidden">
+            <p id="invite-unavailable-msg" class="error-banner" role="alert"></p>
+            <div class="invite-recovery-actions">
+              <button type="button" id="btn-invite-create-new" class="btn btn-primary btn-lg">Criar nova sala</button>
+              <button type="button" id="btn-invite-other-code" class="btn btn-ghost btn-lg">Usar outro código</button>
+            </div>
+          </div>
+
+          <div id="invite-alt-footer" class="invite-alt-footer">
+            <button type="button" id="btn-switch-standard" class="btn-link">Prefere criar uma nova sala ou usar outro código?</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOBBY VIEW -->
+      <section id="view-lobby" class="view hidden" aria-label="Lobby da sala">
+        <div class="lobby-grid">
+          <div class="surface panel lobby-main">
+            <div class="room-code-header">
+              <div class="room-code-block">
+                <span class="meta-label">Código da sala</span>
+                <div id="lobby-room-code" class="room-code-big">----</div>
+              </div>
+              <div class="invite-buttons">
+                <button type="button" id="btn-copy-link" class="btn btn-gold">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                  <span>Copiar link</span>
+                </button>
+                <button type="button" id="btn-copy-code" class="btn btn-ghost">Copiar código</button>
+              </div>
+            </div>
+
+            <!-- Clipboard fallback copy box (shown only if clipboard API is unavailable) -->
+            <div id="copy-fallback-wrap" class="copy-fallback hidden">
+              <label for="input-copy-fallback" class="meta-label">Copie o link manualmente:</label>
+              <input id="input-copy-fallback" type="text" readonly />
+            </div>
+
+            <!-- HOST CONFIGURATOR -->
+            <div id="lobby-host-controls" class="settings-section">
+              <div class="lobby-primary-row">
+                <div class="mode-block">
+                  <span class="meta-label">Modo de jogo</span>
+                  <div id="mode-selector" class="mode-selector">
+                    <button type="button" class="mode-card active" data-mode="anime">
+                      <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16"/><path d="M17 4v16"/><path d="M2 12h20"/></svg>
+                      <div class="mode-text">
+                        <strong>Frames</strong>
+                        <span>Cena de episódio</span>
+                      </div>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="character">
+                      <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                      <div class="mode-text">
+                        <strong>Personagens</strong>
+                        <span>Retrato oficial</span>
+                      </div>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="opening">
+                      <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                      <div class="mode-text">
+                        <strong>Openings</strong>
+                        <span>Trecho de 30s</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="opening-format-wrap" class="opening-format-wrap hidden">
+                  <span class="meta-label">Formato da opening (máx. 30s)</span>
+                  <div id="opening-format-selector" class="format-pills">
+                    <button type="button" class="format-pill active" data-format="audio">
+                      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                      <span>Apenas Áudio</span>
+                    </button>
+                    <button type="button" class="format-pill" data-format="video">
+                      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                      <span>Vídeo + Áudio</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rounds-inline-row">
+                  <div class="field rounds-field">
+                    <label for="input-rounds">Rodadas (1 a 200)</label>
+                    <div class="rounds-control-pair">
+                      <input
+                        id="input-rounds"
+                        type="number"
+                        min="1"
+                        max="200"
+                        value="10"
+                        inputmode="numeric"
+                      />
+                      <div id="round-presets" class="preset-chips">
+                        <button type="button" class="preset-chip" data-rounds="5">5</button>
+                        <button type="button" class="preset-chip active" data-rounds="10">10</button>
+                        <button type="button" class="preset-chip" data-rounds="15">15</button>
+                        <button type="button" class="preset-chip" data-rounds="20">20</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Collapsible Advanced Filters -->
+              <details id="advanced-filters" class="filters-drawer">
+                <summary class="filters-summary">
+                  <div class="filters-summary-left">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                    <span>Filtros de sorteio</span>
+                    <span id="filters-summary-chip" class="summary-chip">Populares · Todos os gêneros</span>
+                  </div>
+                  <svg class="ico chevron-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </summary>
+
+                <div class="filters-drawer-body">
+                  <div class="filters-grid">
+                    <div class="field">
+                      <label for="select-popularity" id="label-popularity">Popularidade</label>
+                      <select id="select-popularity">
+                        <option value="mainstream">Top 80 (Super famosos)</option>
+                        <option value="popular" selected>Top 200 (Populares)</option>
+                        <option value="all">Catálogo completo</option>
+                        <option value="underdog">Modo Hard (Lado B)</option>
+                      </select>
+                    </div>
+
+                    <div class="field">
+                      <label for="select-genre">Gênero / Tipo</label>
+                      <select id="select-genre">
+                        <option value="all" selected>Todos os gêneros</option>
+                        <optgroup label="Demografia / Estilo">
+                          <option value="Shounen">Shounen</option>
+                          <option value="Seinen">Seinen</option>
+                          <option value="Shoujo">Shoujo</option>
+                          <option value="Isekai">Isekai</option>
+                        </optgroup>
+                        <optgroup label="Gêneros Principais">
+                          <option value="Action">Ação</option>
+                          <option value="Adventure">Aventura</option>
+                          <option value="Comedy">Comédia</option>
+                          <option value="Drama">Drama</option>
+                          <option value="Fantasy">Fantasia</option>
+                          <option value="Romance">Romance</option>
+                          <option value="Sci-Fi">Sci-Fi</option>
+                          <option value="Slice of Life">Slice of Life</option>
+                          <option value="Sports">Esportes</option>
+                          <option value="Mystery">Mistério</option>
+                          <option value="Thriller">Suspense</option>
+                          <option value="Supernatural">Sobrenatural</option>
+                          <option value="Horror">Terror</option>
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <div class="field year-field-span">
+                      <label for="input-min-year">A partir do ano <span class="label-opt">(opcional)</span></label>
+                      <div class="rounds-control-pair">
+                        <input
+                          id="input-min-year"
+                          type="number"
+                          min="1960"
+                          max="2026"
+                          placeholder="Qualquer ano"
+                          inputmode="numeric"
+                        />
+                        <div id="year-presets" class="preset-chips">
+                          <button type="button" class="preset-chip active" data-year="0">Todos</button>
+                          <button type="button" class="preset-chip" data-year="2005">2005+</button>
+                          <button type="button" class="preset-chip" data-year="2015">2015+</button>
+                          <button type="button" class="preset-chip" data-year="2020">2020+</button>
+                        </div>
+                      </div>
+                      <span id="year-validation-msg" class="inline-warn hidden" role="alert"></span>
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <div class="filter-status-row">
+                <div id="filter-count-badge" class="filter-count-badge" role="status" aria-live="polite">
+                  Calculando itens disponíveis...
+                </div>
+                <button type="button" id="btn-reset-filters" class="btn btn-ghost btn-sm hidden">Limpar filtros</button>
+              </div>
+
+              <div class="lobby-cta-row">
+                <button type="button" id="btn-start-game" class="btn btn-primary btn-lg">Iniciar Partida</button>
+                <p class="rules-inline">1 tentativa · Só o 1º pontua · Sem cronômetro</p>
+              </div>
+            </div>
+
+            <!-- GUEST READ-ONLY SUMMARY -->
+            <div id="lobby-guest-summary" class="guest-summary hidden">
+              <h3>Próxima partida</h3>
+              <dl id="guest-summary-grid" class="summary-dl"></dl>
+              <div class="waiting-pill">
+                <span class="wait-indicator-dot" aria-hidden="true"></span>
+                <span>Aguardando o anfitrião iniciar a partida...</span>
+              </div>
+            </div>
+
+            <p id="lobby-error" class="error-banner hidden" role="alert"></p>
+          </div>
+
+          <aside class="surface panel lobby-players-panel">
+            <div class="panel-header">
+              <h3>Jogadores na sala</h3>
+              <span id="lobby-player-count" class="count-tag">0</span>
+            </div>
+
+            <form id="form-rename" class="rename-row" novalidate>
+              <label for="input-lobby-nick" class="sr-only">Alterar seu apelido</label>
+              <input id="input-lobby-nick" type="text" maxlength="20" placeholder="Alterar apelido..." autocomplete="off" />
+              <button type="submit" class="btn btn-ghost btn-sm">Salvar</button>
+            </form>
+
+            <ul id="lobby-players" class="player-list"></ul>
+          </aside>
+        </div>
+      </section>
+
+      <!-- GAME VIEW -->
+      <section id="view-game" class="view hidden" aria-label="Partida em andamento">
+        <div class="game-grid">
+          <div class="game-stage">
+            <div class="stage-header surface">
+              <div class="round-info">
+                <span class="round-display" id="game-round-badge">RODADA 01 / 10</span>
+                <span class="mode-tag" id="game-mode-badge">Frames</span>
+                <span class="filter-caption hidden" id="game-filter-badge"></span>
+              </div>
+              <div class="progress-wrap">
+                <span id="responses-badge" class="responses-counter">Respostas 0 / 0</span>
+              </div>
+            </div>
+
+            <div class="progress-bar-track" aria-hidden="true">
+              <div id="responses-bar-fill" class="progress-bar-fill"></div>
+            </div>
+
+            <div id="frame-card" class="frame-card">
+              <span class="corner-tick tick-tl" aria-hidden="true"></span>
+              <span class="corner-tick tick-tr" aria-hidden="true"></span>
+              <span class="corner-tick tick-bl" aria-hidden="true"></span>
+              <span class="corner-tick tick-br" aria-hidden="true"></span>
+
+              <div id="frame-loading" class="frame-loading">
+                <div id="frame-spinner" class="spinner" aria-hidden="true"></div>
+                <p id="frame-loading-text">Buscando imagem aleatória...</p>
+                <button type="button" id="btn-retry-media" class="btn btn-gold btn-sm hidden">Tentar novamente</button>
+              </div>
+
+              <canvas id="frame-canvas" class="frame-image hidden" aria-label="Imagem do quiz"></canvas>
+
+              <video
+                id="opening-video"
+                class="frame-image hidden"
+                playsinline
+                disablepictureinpicture
+                controlslist="nodownload noplaybackrate"
+              ></video>
+              <audio id="opening-audio"></audio>
+
+              <div id="opening-audio-stage" class="opening-audio-stage hidden">
+                <div class="audio-broadcast-pill" aria-hidden="true">
+                  <span class="audio-live-dot"></span>
+                  <span>SINAL DE ÁUDIO · 30S</span>
+                </div>
+                <div class="audio-stage-visual" aria-hidden="true">
+                  <div class="audio-radar-ring ring-outer"></div>
+                  <div class="audio-radar-ring ring-inner"></div>
+                  <div class="equalizer" id="audio-equalizer">
+                    <span></span><span></span><span></span><span></span><span></span>
+                    <span></span><span></span><span></span><span></span><span></span>
+                    <span></span><span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+                <p id="audio-stage-status" class="audio-stage-status" role="status" aria-live="polite">Tocando Opening (máx. 30s)</p>
+              </div>
+
+              <div id="opening-reveal-stage" class="opening-reveal-stage hidden"></div>
+
+              <!-- Centered Play/Unmute overlay when Opening is paused or autoplay-blocked -->
+              <button type="button" id="btn-stage-play-overlay" class="stage-play-overlay hidden" aria-label="Tocar opening">
+                <svg class="ico ico-xl" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <span id="stage-play-overlay-label">Tocar Opening</span>
+              </button>
+
+              <div id="frame-shield" class="frame-shield" aria-hidden="true"></div>
+            </div>
+
+            <!-- OPENING PLAYER CONTROLS -->
+            <div id="opening-controls" class="opening-controls surface hidden">
+              <div class="media-buttons">
+                <button type="button" id="btn-media-toggle" class="btn btn-gold btn-sm">
+                  <svg id="ico-media-play" class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                  <svg id="ico-media-pause" class="ico hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                  <span id="label-media-toggle">Tocar</span>
+                </button>
+                <button type="button" id="btn-media-replay" class="btn btn-ghost btn-sm" title="Reiniciar trecho (Alt+R)">
+                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                  <span>Reiniciar</span>
+                </button>
+              </div>
+
+              <div class="media-progress-wrap">
+                <div class="progress-bar-track">
+                  <div id="media-progress-fill" class="progress-bar-fill"></div>
+                </div>
+                <span id="media-time-text" class="media-time-text">00:00 / 00:30</span>
+              </div>
+
+              <div class="media-volume-wrap">
+                <button type="button" id="btn-media-mute" class="btn-icon" aria-label="Silenciar áudio" title="Silenciar / Ativar som">
+                  <svg id="ico-vol-on" class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                  <svg id="ico-vol-off" class="ico hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                </button>
+                <label for="input-media-volume" class="sr-only">Volume da opening</label>
+                <input id="input-media-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+              </div>
+            </div>
+
+            <!-- GUESS + AUTOCOMPLETE BOX -->
+            <div id="guess-box" class="guess-box surface">
+              <div id="guess-input-container" class="autocomplete-wrap">
+                <div class="input-group">
+                  <label for="input-guess" class="sr-only">Nome do anime ou personagem</label>
+                  <input
+                    id="input-guess"
+                    type="text"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="autocomplete-list"
+                    placeholder="Digite o nome do anime..."
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button type="button" id="btn-submit-guess" class="btn btn-primary">Chutar</button>
+                  <button type="button" id="btn-skip" class="btn btn-ghost" title="Pular rodada caso não saiba">Pular</button>
+                </div>
+                <ul id="autocomplete-list" class="autocomplete-list hidden" role="listbox" aria-label="Sugestões"></ul>
+              </div>
+
+              <p class="guess-hint" id="guess-hint">
+                <strong>1 tentativa única</strong> · Aceita títulos em inglês ou japonês (romaji).
+              </p>
+
+              <div id="guess-feedback" class="guess-feedback hidden" role="alert"></div>
+              <div id="waiting-others-bar" class="waiting-others-bar hidden" role="status" aria-live="polite"></div>
+            </div>
+
+            <!-- REVEAL PANEL (Broadcast Eyecatch Reveal Band) -->
+            <div id="reveal-box" class="reveal-box surface hidden" role="status" aria-live="polite">
+              <div class="reveal-top">
+                <div id="reveal-poster-slot" class="reveal-poster-slot hidden"></div>
+                <div class="reveal-meta">
+                  <h3 id="reveal-title">---</h3>
+                  <p id="reveal-english" class="reveal-english"></p>
+                  <p id="reveal-episode" class="reveal-episode"></p>
+                </div>
+                <div class="reveal-next-wrap">
+                  <button type="button" id="btn-next-round" class="btn btn-primary hidden">
+                    <span id="btn-next-round-label">Próxima rodada</span>
+                    <kbd class="kbd-hint" aria-hidden="true">Enter</kbd>
+                  </button>
+                  <span id="reveal-wait-host" class="waiting-pill-sm hidden">Aguardando anfitrião...</span>
+                </div>
+              </div>
+              <div class="reveal-results-section">
+                <span class="meta-label">Resultado da rodada</span>
+                <ul id="reveal-winners-list" class="winners-list"></ul>
+              </div>
+            </div>
+          </div>
+
+          <aside class="game-sidebar">
+            <div class="surface panel scoreboard-panel">
+              <div class="panel-header">
+                <h3>Placar ao vivo</h3>
+                <span id="game-player-count" class="count-tag">0</span>
+              </div>
+              <ul id="game-leaderboard" class="player-list"></ul>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- FINISHED VIEW -->
+      <section id="view-finished" class="view hidden" aria-labelledby="finished-title">
+        <div class="surface panel finished-panel">
+          <h2 id="finished-title">Pontuação Final</h2>
+
+          <div class="finish-countdown-wrap">
+            <div class="finish-countdown-header">
+              <div class="finish-spinner-label">
+                <div class="spinner spinner-sm" aria-hidden="true"></div>
+                <span>Voltando ao lobby em</span>
+              </div>
+              <strong id="finish-timer-text">15s</strong>
+            </div>
+            <div class="progress-bar-track">
+              <div id="finish-timer-bar" class="progress-bar-fill finish-bar-fill"></div>
+            </div>
+            <div id="finish-host-skip-wrap" class="finish-host-skip hidden">
+              <button type="button" id="btn-finish-skip-lobby" class="btn-link">Voltar ao lobby agora</button>
+            </div>
+          </div>
+
+          <div id="podium" class="podium"></div>
+
+          <ul id="final-ranking" class="player-list final-list"></ul>
+        </div>
       </section>
     </main>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <!-- HELP MODAL (? Como jogar) -->
+  <div id="modal-help" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-help-title">
+    <div class="surface modal-card">
+      <div class="modal-header">
+        <h3 id="modal-help-title">Como jogar AnimeQuiz</h3>
+        <button type="button" id="btn-close-help" class="btn-icon" aria-label="Fechar ajuda">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <ul class="help-list">
+        <li><strong>3 Modos:</strong> <em>Frames</em> (cenas reais de episódios), <em>Personagens</em> (retratos oficiais) e <em>Openings</em> (trecho de 30s em áudio ou vídeo).</li>
+        <li><strong>1 tentativa e ponto só para o 1º:</strong> cada jogador tem 1 chute por rodada (ou pode clicar em <em>Pular</em>). Não há cronômetro, mas apenas o 1º a acertar ganha <strong>+1 ponto</strong>.</li>
+        <li><strong>Autocomplete completo:</strong> mesmo com filtros ativos (ex.: Shounen 2015+), a busca sempre mostra o catálogo completo em inglês ou japonês (romaji) para não entregar a resposta.</li>
+        <li><strong>Modo Hard / Lado B:</strong> pula os animes/personagens mais óbvios do topo e sorteia títulos menos mainstream.</li>
+        <li><strong>Atalhos no PC:</strong> <kbd>↑</kbd> <kbd>↓</kbd> navegam nas sugestões, <kbd>Enter</kbd> envia (e avança na revelação para o anfitrião), <kbd>Alt+R</kbd> reinicia a opening.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- RETURN TO LOBBY CONFIRMATION MODAL (HOST ONLY) -->
+  <div id="modal-return-lobby" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-return-lobby-title">
+    <div class="surface modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="modal-return-lobby-title">Voltar ao lobby?</h3>
+        <button type="button" id="btn-cancel-return-x" class="btn-icon" aria-label="Cancelar">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p class="muted-text">A partida em andamento será encerrada e todos os jogadores voltarão ao lobby para trocar modo ou filtros.</p>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancel-return" class="btn btn-ghost">Continuar partida</button>
+        <button type="button" id="btn-confirm-return" class="btn btn-primary">Voltar ao lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEAVE CONFIRMATION MODAL -->
+  <div id="modal-leave" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-leave-title">
+    <div class="surface modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="modal-leave-title">Sair da sala?</h3>
+        <button type="button" id="btn-cancel-leave-x" class="btn-icon" aria-label="Cancelar">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p class="muted-text">Sua pontuação atual na sala será encerrada se você sair agora.</p>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancel-leave" class="btn btn-ghost">Continuar jogando</button>
+        <button type="button" id="btn-confirm-leave" class="btn btn-primary">Sair da sala</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/app.js"></script>
