@@ -1,11 +1,12 @@
 const fs = require('fs');
 const path = require('path');
+const { filterCatalogItems } = require('./filters');
 
 const KITSU_BASE = 'https://kitsu.io/api/edge';
 const CACHE_DIR = path.join(__dirname, '..', 'data');
 const CACHE_FILE = path.join(CACHE_DIR, 'kitsu-catalog.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const TARGET_CATALOG_SIZE = 180;
 const MAX_KITSU_PAGES = 18;
 
@@ -187,13 +188,21 @@ class KitsuService {
       }
     }
 
+    const startStr = String(attr.startDate || '');
+    const yearMatch = startStr.match(/^(\d{4})/);
+    const year = yearMatch ? Number(yearMatch[1]) : 0;
+    const rank = Number(attr.popularityRank) || 9999;
+
     return {
       id: String(item.id),
       canonicalTitle,
       englishTitle,
       aliases,
+      year,
+      genres: [],
+      popularityScore: Math.max(1, 200000 - rank * 10),
       episodeCount: Number(attr.episodeCount) || 12,
-      popularityRank: Number(attr.popularityRank) || 9999,
+      popularityRank: rank,
       posterImage:
         attr.posterImage?.medium ||
         attr.posterImage?.small ||
@@ -202,9 +211,29 @@ class KitsuService {
     };
   }
 
+  enrichWithAniList(anilistMeta) {
+    if (!anilistMeta || !anilistMeta.isReady) return;
+    const count = anilistMeta.enrichCatalog(this.catalog);
+    if (count > 0) {
+      this._saveDiskCache();
+      console.log(`[Kitsu] Enriched ${count}/${this.catalog.length} animes with AniList genres/popularity.`);
+    }
+  }
+
   getPool(poolSize = 120) {
     const valid = this.catalog.filter((a) => !this.invalidAnimeIds.has(a.id));
     return valid.slice(0, Math.min(poolSize, valid.length));
+  }
+
+  getFilteredPool(filters = {}) {
+    if (typeof filters === 'number') {
+      return this.getPool(filters);
+    }
+    return filterCatalogItems(this.catalog, filters, this.invalidAnimeIds);
+  }
+
+  getFilteredCount(filters = {}) {
+    return this.getFilteredPool(filters).length;
   }
 
   getAutocompleteList(poolSize = 120) {
@@ -297,10 +326,10 @@ class KitsuService {
     }
   }
 
-  async getRandomRound(poolSize = 120, excludeIds = new Set()) {
-    const pool = this.getPool(poolSize).filter((a) => !excludeIds.has(a.id));
+  async getRandomRound(filtersOrPoolSize = {}, excludeIds = new Set()) {
+    const pool = this.getFilteredPool(filtersOrPoolSize).filter((a) => !excludeIds.has(a.id));
     if (pool.length === 0) {
-      throw new Error('Não há animes suficientes disponíveis na lista.');
+      throw new Error('Não há animes suficientes disponíveis com os filtros escolhidos.');
     }
 
     // Shuffle candidates

@@ -1,14 +1,24 @@
 const fs = require('fs');
 const path = require('path');
+const { filterCatalogItems } = require('./filters');
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
 const CACHE_DIR = path.join(__dirname, '..', 'data');
 const CACHE_FILE = path.join(CACHE_DIR, 'tmdb-catalog.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_VERSION = 1;
-const TARGET_CATALOG_SIZE = 400;
+const CACHE_VERSION = 2;
+const TARGET_CATALOG_SIZE = 420;
 const MAX_TMDB_PAGES = 25;
+
+const TMDB_GENRE_MAP = {
+  10759: ['Action', 'Adventure'],
+  35: ['Comedy'],
+  18: ['Drama'],
+  10765: ['Sci-Fi', 'Fantasy'],
+  9648: ['Mystery'],
+  80: ['Thriller']
+};
 
 class TmdbService {
   constructor(apiKey) {
@@ -135,6 +145,9 @@ class TmdbService {
     try {
       if (this.catalog.length < TARGET_CATALOG_SIZE) {
         await this._fetchUntilCount(TARGET_CATALOG_SIZE);
+        if (this._anilistMeta && this._anilistMeta.isReady) {
+          this._anilistMeta.enrichCatalog(this.catalog);
+        }
         this._saveDiskCache();
         console.log(`[TMDb] Catalog expanded to ${this.catalog.length} unique animes.`);
       }
@@ -156,7 +169,7 @@ class TmdbService {
         const commonParams = {
           with_genres: 16,
           with_original_language: 'ja',
-          sort_by: 'popularity.desc',
+          sort_by: 'vote_count.desc',
           'vote_count.gte': 40,
           include_adult: false,
           page
@@ -221,18 +234,56 @@ class TmdbService {
 
     const posterPath = ptItem?.poster_path || enItem.poster_path || null;
 
+    const firstAir = String(enItem.first_air_date || ptItem?.first_air_date || '');
+    const yearMatch = firstAir.match(/^(\d{4})/);
+    const year = yearMatch ? Number(yearMatch[1]) : 0;
+
+    const voteCount = Number(enItem.vote_count) || 0;
+    const genreSet = new Set();
+    if (Array.isArray(enItem.genre_ids)) {
+      for (const gid of enItem.genre_ids) {
+        for (const mapped of TMDB_GENRE_MAP[gid] || []) {
+          genreSet.add(mapped);
+        }
+      }
+    }
+
     return {
       id: String(enItem.id),
       canonicalTitle,
       englishTitle: secondaryTitle,
       aliases,
+      year,
+      genres: Array.from(genreSet),
+      popularityScore: voteCount * 20,
       posterImage: posterPath ? `${TMDB_IMG_BASE}/w342${posterPath}` : null
     };
+  }
+
+  enrichWithAniList(anilistMeta) {
+    this._anilistMeta = anilistMeta;
+    if (!anilistMeta || !anilistMeta.isReady) return;
+    const count = anilistMeta.enrichCatalog(this.catalog);
+    if (count > 0) {
+      this._saveDiskCache();
+      console.log(`[TMDb] Enriched ${count}/${this.catalog.length} animes with AniList genres/popularity.`);
+    }
   }
 
   getPool(poolSize = 150) {
     const valid = this.catalog.filter((a) => !this.invalidAnimeIds.has(a.id));
     return valid.slice(0, Math.min(poolSize, valid.length));
+  }
+
+  getFilteredPool(filters = {}) {
+    if (typeof filters === 'number') {
+      return this.getPool(filters);
+    }
+    return filterCatalogItems(this.catalog, filters, this.invalidAnimeIds);
+  }
+
+  getFilteredCount(filters = {}) {
+    return this.getFilteredPool(filters).length;
   }
 
   getAutocompleteList(poolSize = 150) {
@@ -336,10 +387,10 @@ class TmdbService {
     return null;
   }
 
-  async getRandomRound(poolSize = 150, excludeIds = new Set()) {
-    const pool = this.getPool(poolSize).filter((a) => !excludeIds.has(a.id));
+  async getRandomRound(filtersOrPoolSize = {}, excludeIds = new Set()) {
+    const pool = this.getFilteredPool(filtersOrPoolSize).filter((a) => !excludeIds.has(a.id));
     if (pool.length === 0) {
-      throw new Error('Não há animes suficientes disponíveis na lista.');
+      throw new Error('Não há animes suficientes disponíveis com os filtros escolhidos.');
     }
 
     const candidates = [...pool].sort(() => Math.random() - 0.5);

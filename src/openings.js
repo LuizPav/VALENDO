@@ -49,6 +49,17 @@ class OpeningService {
     return this.animeProvider.getAutocompleteList(poolSize);
   }
 
+  getFilteredPool(filters = {}) {
+    if (!this.animeProvider) return [];
+    return this.animeProvider
+      .getFilteredPool(filters)
+      .filter((a) => !this.invalidAnimeIds.has(a.id));
+  }
+
+  getFilteredCount(filters = {}) {
+    return this.getFilteredPool(filters).length;
+  }
+
   _loadDiskCache() {
     try {
       if (!fs.existsSync(CACHE_FILE)) return;
@@ -234,17 +245,15 @@ class OpeningService {
     return null;
   }
 
-  async getRandomRound(poolSize = 200, excludeIds = new Set(), openingFormat = 'audio') {
+  async getRandomRound(filtersOrPoolSize = {}, excludeIds = new Set(), openingFormat = 'audio') {
     if (!this.animeProvider) {
       throw new Error('Provedor de animes não inicializado.');
     }
 
-    const pool = this.animeProvider
-      .getPool(poolSize)
-      .filter((a) => !excludeIds.has(a.id) && !this.invalidAnimeIds.has(a.id));
+    const pool = this.getFilteredPool(filtersOrPoolSize).filter((a) => !excludeIds.has(a.id));
 
     if (pool.length === 0) {
-      throw new Error('Não há animes com openings suficientes disponíveis na lista.');
+      throw new Error('Não há animes com openings suficientes disponíveis para esses filtros.');
     }
 
     const candidates = [...pool].sort(() => Math.random() - 0.5);

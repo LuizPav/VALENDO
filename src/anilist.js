@@ -1,14 +1,16 @@
 const fs = require('fs');
 const path = require('path');
+const { filterCatalogItems } = require('./filters');
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const CACHE_DIR = path.join(__dirname, '..', 'data');
 const CACHE_FILE = path.join(CACHE_DIR, 'anilist-characters.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const TARGET_CATALOG_SIZE = 500;
 const PER_PAGE = 50;
 const MAX_PAGES = 14;
+const IMPORTANT_TAGS = new Set(['Shounen', 'Seinen', 'Shoujo', 'Josei', 'Isekai']);
 
 const CHARACTERS_QUERY = `
   query ($page: Int, $perPage: Int) {
@@ -33,6 +35,15 @@ const CHARACTERS_QUERY = `
         favourites
         media(sort: POPULARITY_DESC, type: ANIME, perPage: 1) {
           nodes {
+            seasonYear
+            startDate {
+              year
+            }
+            genres
+            tags {
+              name
+              rank
+            }
             title {
               romaji
               english
@@ -245,21 +256,46 @@ class AniListCharacterService {
       }
     }
 
+    const year = Number(mediaNode?.seasonYear || mediaNode?.startDate?.year) || 0;
+    const genreSet = new Set(Array.isArray(mediaNode?.genres) ? mediaNode.genres : []);
+    if (Array.isArray(mediaNode?.tags)) {
+      for (const t of mediaNode.tags) {
+        if (t && IMPORTANT_TAGS.has(t.name) && (Number(t.rank) || 0) >= 40) {
+          genreSet.add(t.name);
+        }
+      }
+    }
+    const favourites = Number(item.favourites) || 0;
+
     return {
       id: String(item.id),
       canonicalTitle: fullName,
       englishTitle: sourceAnime, // Displayed as disambiguation subtitle in dropdown & reveal
       sourceAnime,
       aliases, // Strictly character names/nicknames so players can't search by anime name
+      year,
+      genres: Array.from(genreSet),
+      popularityScore: favourites,
       imageUrl,
       posterImage: imageUrl,
-      favourites: Number(item.favourites) || 0
+      favourites
     };
   }
 
   getPool(poolSize = 200) {
     const valid = this.catalog.filter((c) => !this.invalidIds.has(c.id));
     return valid.slice(0, Math.min(poolSize, valid.length));
+  }
+
+  getFilteredPool(filters = {}) {
+    if (typeof filters === 'number') {
+      return this.getPool(filters);
+    }
+    return filterCatalogItems(this.catalog, filters, this.invalidIds);
+  }
+
+  getFilteredCount(filters = {}) {
+    return this.getFilteredPool(filters).length;
   }
 
   getAutocompleteList(poolSize = 200) {
@@ -287,10 +323,10 @@ class AniListCharacterService {
     }
   }
 
-  async getRandomRound(poolSize = 200, excludeIds = new Set()) {
-    const pool = this.getPool(poolSize).filter((c) => !excludeIds.has(c.id));
+  async getRandomRound(filtersOrPoolSize = {}, excludeIds = new Set()) {
+    const pool = this.getFilteredPool(filtersOrPoolSize).filter((c) => !excludeIds.has(c.id));
     if (pool.length === 0) {
-      throw new Error('Não há personagens suficientes disponíveis na lista.');
+      throw new Error('Não há personagens suficientes disponíveis com os filtros escolhidos.');
     }
 
     const candidates = [...pool].sort(() => Math.random() - 0.5);
