@@ -11,8 +11,10 @@ loadEnv();
 const kitsu = require('./kitsu');
 const TmdbService = require('./tmdb');
 const anilist = require('./anilist');
+const anilistMeta = require('./anilist-meta');
 const openings = require('./openings');
 const GameManager = require('./game');
+const { normalizeFilters } = require('./filters');
 
 const PORT = Number(process.env.PORT) || 3000;
 const TMDB_API_KEY = (process.env.TMDB_API_KEY || '').trim();
@@ -53,6 +55,14 @@ app.get('/api/status', (_req, res) => {
   });
 });
 
+app.get('/api/room/:code', (req, res) => {
+  const preview = game.getRoomPreview(req.params.code);
+  if (!preview) {
+    return res.status(404).json({ exists: false });
+  }
+  res.json({ exists: true, ...preview });
+});
+
 app.get('/api/animes', (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 150, 10), 400);
   const animes = activeAnimeProvider.getAutocompleteList(limit);
@@ -75,8 +85,12 @@ app.get('/api/characters', (req, res) => {
 
 app.get('/api/random-frame', async (req, res) => {
   try {
-    const pool = Math.min(Math.max(Number(req.query.pool) || 150, 20), 400);
-    const round = await activeAnimeProvider.getRandomRound(pool);
+    const filters = normalizeFilters({
+      minYear: req.query.minYear,
+      genre: req.query.genre,
+      popularityTier: req.query.popularity || req.query.popularityTier || 'all'
+    });
+    const round = await activeAnimeProvider.getRandomRound(filters);
     const token = game.storeFrame(round.imageBuffer, round.contentType, 180_000);
     res.json({
       provider: activeAnimeProvider.providerName,
@@ -85,6 +99,8 @@ app.get('/api/random-frame', async (req, res) => {
         id: round.anime.id,
         canonicalTitle: round.anime.canonicalTitle,
         englishTitle: round.anime.englishTitle,
+        year: round.anime.year || null,
+        genres: round.anime.genres || [],
         aliases: round.anime.aliases,
         posterImage: round.anime.posterImage
       },
@@ -99,8 +115,12 @@ app.get('/api/random-frame', async (req, res) => {
 
 app.get('/api/random-character', async (req, res) => {
   try {
-    const pool = Math.min(Math.max(Number(req.query.pool) || 200, 20), 500);
-    const round = await anilist.getRandomRound(pool);
+    const filters = normalizeFilters({
+      minYear: req.query.minYear,
+      genre: req.query.genre,
+      popularityTier: req.query.popularity || req.query.popularityTier || 'all'
+    });
+    const round = await anilist.getRandomRound(filters);
     const token = game.storeFrame(round.imageBuffer, round.contentType, 180_000);
     res.json({
       provider: anilist.providerName,
@@ -109,6 +129,8 @@ app.get('/api/random-character', async (req, res) => {
         id: round.anime.id,
         name: round.anime.canonicalTitle,
         sourceAnime: round.sourceAnime,
+        year: round.anime.year || null,
+        genres: round.anime.genres || [],
         aliases: round.anime.aliases,
         favourites: round.favourites
       }
@@ -120,9 +142,13 @@ app.get('/api/random-character', async (req, res) => {
 
 app.get('/api/random-opening', async (req, res) => {
   try {
-    const pool = Math.min(Math.max(Number(req.query.pool) || 200, 20), 400);
+    const filters = normalizeFilters({
+      minYear: req.query.minYear,
+      genre: req.query.genre,
+      popularityTier: req.query.popularity || req.query.popularityTier || 'all'
+    });
     const format = req.query.format === 'video' ? 'video' : 'audio';
-    const round = await openings.getRandomRound(pool, new Set(), format);
+    const round = await openings.getRandomRound(filters, new Set(), format);
     const token = game.storeMedia(
       round.mediaUrl,
       round.contentType,
@@ -138,6 +164,8 @@ app.get('/api/random-opening', async (req, res) => {
         id: round.anime.id,
         canonicalTitle: round.anime.canonicalTitle,
         englishTitle: round.anime.englishTitle,
+        year: round.anime.year || null,
+        genres: round.anime.genres || [],
         posterImage: round.anime.posterImage
       },
       songType: round.songType,
@@ -264,8 +292,8 @@ app.get('/api/frame/:token', (req, res) => {
 io.on('connection', (socket) => {
   socket.on('room:create', (payload, cb) => {
     try {
-      const room = game.createRoom(socket, payload?.playerName);
-      cb?.({ ok: true, code: room.code, playerId: socket.id });
+      const { room, player } = game.createRoom(socket, payload?.playerName);
+      cb?.({ ok: true, code: room.code, playerId: socket.id, playerToken: player.token });
     } catch (err) {
       cb?.({ ok: false, error: err.message });
     }
@@ -273,11 +301,29 @@ io.on('connection', (socket) => {
 
   socket.on('room:join', (payload, cb) => {
     try {
-      const room = game.joinRoom(socket, payload?.roomCode, payload?.playerName);
-      cb?.({ ok: true, code: room.code, playerId: socket.id });
+      const { room, player } = game.joinRoom(socket, payload?.roomCode, payload?.playerName);
+      cb?.({ ok: true, code: room.code, playerId: socket.id, playerToken: player.token });
     } catch (err) {
       cb?.({ ok: false, error: err.message });
     }
+  });
+
+  socket.on('room:rejoin', (payload, cb) => {
+    try {
+      const { room, player } = game.rejoinRoom(socket, payload?.roomCode, payload?.playerToken);
+      cb?.({ ok: true, code: room.code, playerId: socket.id, playerToken: player.token });
+    } catch (err) {
+      cb?.({ ok: false, error: err.message });
+    }
+  });
+
+  socket.on('room:updateName', (payload) => {
+    game.updatePlayerName(socket, payload?.playerName);
+  });
+
+  socket.on('room:leave', (_payload, cb) => {
+    game.leaveRoom(socket);
+    cb?.({ ok: true });
   });
 
   socket.on('room:updateSettings', (payload) => {
@@ -343,6 +389,14 @@ async function initCharacterProvider() {
   }
 }
 
+async function initAnimeMeta() {
+  try {
+    await anilistMeta.init();
+  } catch (err) {
+    console.warn('[Server] Falha ao carregar metadados de gêneros AniList:', err.message);
+  }
+}
+
 async function bootstrap() {
   server.listen(PORT, () => {
     console.log(`\n🚀 AnimeQuiz rodando em http://localhost:${PORT}`);
@@ -355,7 +409,15 @@ async function bootstrap() {
     console.log('🎵 Modo Openings: AnisongDB (Áudio MP3 / Vídeo WebM — máx. 30s)\n');
   });
 
-  await Promise.all([initAnimeProvider(), initCharacterProvider()]);
+  await Promise.all([initAnimeProvider(), initCharacterProvider(), initAnimeMeta()]);
+
+  if (typeof activeAnimeProvider.enrichWithAniList === 'function') {
+    activeAnimeProvider.enrichWithAniList(anilistMeta);
+    // Re-broadcast active lobby rooms so filteredCount reflects newly enriched genres
+    for (const room of game.rooms.values()) {
+      game.broadcastRoomState(room);
+    }
+  }
 }
 
 bootstrap();
