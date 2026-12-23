@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Environment variables (contains TMDB_API_KEY)
+.env
+.env.local
+.env.*.local
+
+# Local API caches (generated automatically at runtime)
+data/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

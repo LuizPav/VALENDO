@@ -1,0 +1,16 @@
+{
+  "name": "animequiz",
+  "version": "1.0.0",
+  "description": "Quiz multiplayer de frames, personagens e openings de anime",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "start:tunnel": "node src/start-tunnel.js",
+    "tunnel": "node src/start-tunnel.js"
+  },
+  "dependencies": {
+    "cloudflared": "^0.9.0",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
