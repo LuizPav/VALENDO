@@ -8,8 +8,8 @@ colors:
   surface-hover: "#242836"
   input-well: "#0c0d11"
   hairline-border: "#2b2f3c"
-  strong-border: "#3d4356"
-  border-hover: "#525a72"
+  strong-border: "#636c85"
+  border-hover: "#7d87a3"
   paper-ink: "#f4f1ea"
   pure-white: "#ffffff"
   muted-ink: "#a8aeb9"
@@ -146,7 +146,7 @@ A restrained late-night broadcast palette built on matte carbon neutrals, punctu
 
 ### Neutral & Semantic Tokens
 - **Carbon Ink** (`#101115`), **Studio Slate** (`#16181f`), **Panel Raised** (`#1c1f29`), **Surface Hover** (`#242836`), **Input Well** (`#0c0d11`).
-- **Hairline Border** (`#2b2f3c`), **Strong Border** (`#3d4356`), **Border Hover** (`#525a72`).
+- **Hairline Border** (`#2b2f3c`), **Strong Border** (`#636c85`, ≥3.1:1 WCAG 1.4.11), **Border Hover** (`#7d87a3`).
 - **Paper Ink** (`#f4f1ea`), **Muted Ink** (`#a8aeb9`), **Placeholder Ink** (`#8b92a1`).
 - **Semantic Text Tokens:** `--warn-text` (`#fde047`), `--error-text` (`#fecdd3`), `--wrong-text` (`#fda4af`).
 

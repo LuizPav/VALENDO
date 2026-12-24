@@ -64,7 +64,16 @@ const state = {
   room: null,
   activeMode: 'anime',
   openingFormat: 'audio',
+  dleTheme: 'all',
+  dleRoundTheme: '',
+  dleRoundThemeLabel: '',
+  dleColumns: [],
+  dleGuessedIds: new Set(),
+  dleRows: [],
   scoringMode: 'classic',
+  teamMode: 'ffa',
+  lastActiveTurnPlayerId: null,
+  lastTurnEndsAt: null,
   roundTimeSec: 0,
   selectedGenres: [],
   selectedCharAnimes: [],
@@ -88,6 +97,7 @@ const state = {
   isStartingGame: false,
   isSubmittingGuess: false,
   submitGuessTimer: null,
+  classicGuessTimer: null,
   startGameTimeout: null,
   revealOpenedAt: 0,
   skipConfirmTimer: null,
@@ -158,9 +168,24 @@ const el = {
   lobbyGuestSummary: document.getElementById('lobby-guest-summary'),
   guestSummaryGrid: document.getElementById('guest-summary-grid'),
   modeSelector: document.getElementById('mode-selector'),
+  modeUnavailableNote: document.getElementById('mode-unavailable-note'),
+  dleThemeWrap: document.getElementById('dle-theme-wrap'),
+  dleThemeSelector: document.getElementById('dle-theme-selector'),
+  advancedFilters: document.getElementById('advanced-filters'),
   openingFormatWrap: document.getElementById('opening-format-wrap'),
   openingFormatSelector: document.getElementById('opening-format-selector'),
   scoringModeSelector: document.getElementById('scoring-mode-selector'),
+  teamModeSelector: document.getElementById('team-mode-selector'),
+  lobbyTeamsWrap: document.getElementById('lobby-teams-wrap'),
+  btnBalanceTeams: document.getElementById('btn-balance-teams'),
+  teamCountA: document.getElementById('team-count-a'),
+  teamCountB: document.getElementById('team-count-b'),
+  lobbyTeamAList: document.getElementById('lobby-team-a-list'),
+  lobbyTeamBList: document.getElementById('lobby-team-b-list'),
+  lobbyTeamUnassignedWrap: document.getElementById('lobby-team-unassigned-wrap'),
+  lobbyTeamUnassigned: document.getElementById('lobby-team-unassigned'),
+  turnStatusBanner: document.getElementById('turn-status-banner'),
+  gameTeamScoreboard: document.getElementById('game-team-scoreboard'),
   inputRounds: document.getElementById('input-rounds'),
   roundsValidationMsg: document.getElementById('rounds-validation-msg'),
   roundPresets: document.getElementById('round-presets'),
@@ -190,6 +215,7 @@ const el = {
   inputLobbyNick: document.getElementById('input-lobby-nick'),
   renameError: document.getElementById('rename-error'),
   lobbyPlayers: document.getElementById('lobby-players'),
+  lobbyPlayersScrollHint: document.getElementById('lobby-players-scroll-hint'),
 
   gameRoundBadge: document.getElementById('game-round-badge'),
   gameModeBadge: document.getElementById('game-mode-badge'),
@@ -206,6 +232,14 @@ const el = {
   btnRetryMedia: document.getElementById('btn-retry-media'),
   frameCanvas: document.getElementById('frame-canvas'),
   frameShield: document.getElementById('frame-shield'),
+  dleStage: document.getElementById('dle-stage'),
+  dleThemeBadge: document.getElementById('dle-theme-badge'),
+  dleAttemptsBadge: document.getElementById('dle-attempts-badge'),
+  dleTable: document.getElementById('dle-table'),
+  dleThead: document.getElementById('dle-thead'),
+  dleTbody: document.getElementById('dle-tbody'),
+  dleEmptyState: document.getElementById('dle-empty-state'),
+  dleRevealAttrs: document.getElementById('dle-reveal-attrs'),
   revealCurtain: document.getElementById('reveal-curtain'),
   revealLiveStatus: document.getElementById('reveal-live-status'),
   openingVideo: document.getElementById('opening-video'),
@@ -254,6 +288,7 @@ const el = {
 
   gamePlayerCount: document.getElementById('game-player-count'),
   gameLeaderboard: document.getElementById('game-leaderboard'),
+  gamePlayersScrollHint: document.getElementById('game-players-scroll-hint'),
 
   podium: document.getElementById('podium'),
   finalRanking: document.getElementById('final-ranking'),
@@ -261,6 +296,7 @@ const el = {
   finishTimerText: document.getElementById('finish-timer-text'),
   finishTimerBar: document.getElementById('finish-timer-bar'),
   finishHostSkipWrap: document.getElementById('finish-host-skip-wrap'),
+  finishGuestHint: document.getElementById('finish-guest-hint'),
   btnFinishSkipLobby: document.getElementById('btn-finish-skip-lobby'),
 
   modalHelp: document.getElementById('modal-help'),
@@ -319,7 +355,41 @@ function extractRoomCode(raw) {
   const str = String(raw || '').trim();
   const urlMatch = str.match(/[?&]room=([a-z0-9]{4})/i);
   if (urlMatch) return urlMatch[1].toUpperCase();
+  if (/^https?:\/\//i.test(str) || str.includes('/')) {
+    return '';
+  }
   return str.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4);
+}
+
+function showFieldNotice(node, text, isInfo = false) {
+  if (!node) return;
+  if (node._clearTimer) {
+    clearTimeout(node._clearTimer);
+    node._clearTimer = null;
+  }
+  node.textContent = text;
+  node.classList.toggle('inline-info', isInfo);
+  node.classList.toggle('inline-warn', !isInfo);
+  node.classList.remove('hidden');
+  if (isInfo) {
+    node._clearTimer = setTimeout(() => {
+      node.classList.add('hidden');
+      node.textContent = '';
+      node._clearTimer = null;
+    }, 3500);
+  }
+}
+
+function hideFieldNotice(node) {
+  if (!node) return;
+  if (node._clearTimer) {
+    clearTimeout(node._clearTimer);
+    node._clearTimer = null;
+  }
+  node.classList.add('hidden');
+  node.classList.remove('inline-info');
+  node.classList.add('inline-warn');
+  node.textContent = '';
 }
 
 function setProgressBarValue(fillEl, pct) {
@@ -362,6 +432,7 @@ function resetStartGameButton() {
   state.isStartingGame = false;
   if (el.btnStartGame) {
     el.btnStartGame.textContent = 'Iniciar Partida';
+    el.btnStartGame.setAttribute('aria-busy', 'false');
     const count = Number(state.room?.filteredCount) || 0;
     el.btnStartGame.disabled = count === 0;
   }
@@ -391,22 +462,27 @@ function isHost() {
   return Boolean(state.room && state.room.hostId === state.myId);
 }
 
-function getItemNoun(mode) {
-  if (mode === 'character') return 'personagens';
-  if (mode === 'series') return 'séries';
-  if (mode === 'movie') return 'filmes';
-  return 'animes';
+function getItemNoun(mode, count = 2) {
+  const singular = count === 1;
+  if (mode === 'character' || mode === 'dle') return singular ? 'personagem' : 'personagens';
+  if (mode === 'series') return singular ? 'série' : 'séries';
+  if (mode === 'movie') return singular ? 'filme' : 'filmes';
+  return singular ? 'anime' : 'animes';
+}
+
+function formatRoundsCount(n) {
+  return Number(n) === 1 ? '1 rodada' : `${n} rodadas`;
 }
 
 function getEmptyMatchLabel(mode) {
-  if (mode === 'character') return 'Nenhum personagem';
+  if (mode === 'character' || mode === 'dle') return 'Nenhum personagem';
   if (mode === 'series') return 'Nenhuma série';
   if (mode === 'movie') return 'Nenhum filme';
   return 'Nenhum anime';
 }
 
 function getChoiceIndefiniteNoun(mode) {
-  if (mode === 'character') return 'um personagem';
+  if (mode === 'character' || mode === 'dle') return 'um personagem';
   if (mode === 'series') return 'uma série';
   if (mode === 'movie') return 'um filme';
   return 'um anime';
@@ -597,7 +673,8 @@ function setNeutralMediaSession() {
 }
 
 function applyVolume(vol) {
-  const v = Math.max(0, Math.min(1, Number(vol)));
+  const parsed = Number(vol);
+  const v = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0.7;
   el.openingAudio.volume = v;
   el.openingVideo.volume = v;
   if (v > 0) state.lastVolumeBeforeMute = v;
@@ -660,6 +737,15 @@ function syncMediaPlaybackUI() {
   const isPlaying = !media.paused && !finishedSnippet;
   const isAudioRevealPoster =
     state.openingFormat === 'audio' && !el.openingRevealStage.classList.contains('hidden');
+
+  const revealHintEl = el.openingRevealStage?.querySelector('.opening-reveal-hint');
+  if (revealHintEl) {
+    revealHintEl.textContent = isPlaying
+      ? 'Toque/clique para pausar'
+      : finishedSnippet
+        ? 'Toque/clique para repetir'
+        : 'Toque/clique para retomar';
+  }
 
   el.icoMediaPlay.classList.toggle('hidden', isPlaying);
   el.icoMediaPause.classList.toggle('hidden', !isPlaying);
@@ -1157,6 +1243,11 @@ if (el.charAnimesList) {
         const matchedLocal = state.availableCharAnimes.find((a) =>
           normalize(a.name).includes(normalize(queryName))
         );
+        if ((Number(result.loaded) || 0) <= 0 && !matchedLocal) {
+          showToast(`Nenhum personagem encontrado para "${queryName}".`);
+          renderCharAnimesList();
+          return;
+        }
         const nameToAdd = matchedLocal ? matchedLocal.name : queryName;
         if (!state.selectedCharAnimes.some((n) => normalize(n) === normalize(nameToAdd))) {
           state.selectedCharAnimes.push(nameToAdd);
@@ -1184,13 +1275,21 @@ if (el.charAnimesList) {
     const existsIdx = state.selectedCharAnimes.findIndex((n) => normalize(n) === normName);
     if (existsIdx >= 0) {
       state.selectedCharAnimes.splice(existsIdx, 1);
+      renderCharAnimesSelectedBar();
+      renderCharAnimesList();
+      emitSettings(true);
     } else {
       state.selectedCharAnimes.push(name);
-      ensureCharacterAnimes([name]);
+      renderCharAnimesSelectedBar();
+      renderCharAnimesList();
+      emitSettings(true);
+      chip.disabled = true;
+      const ensured = await ensureCharacterAnimes([name]);
+      if (chip.isConnected) chip.disabled = false;
+      if (!ensured) {
+        showToast(`Não foi possível atualizar personagens de "${name}".`);
+      }
     }
-    renderCharAnimesSelectedBar();
-    renderCharAnimesList();
-    emitSettings(true);
   });
 }
 
@@ -1281,11 +1380,21 @@ el.btnLeaveRoom.addEventListener('click', () => {
     isHost() &&
     (state.activeMode !== 'anime' ||
       state.scoringMode !== 'classic' ||
+      state.teamMode !== 'ffa' ||
+      Number(state.room.settings?.rounds) !== 10 ||
       state.roundTimeSec > 0 ||
       state.selectedGenres.length > 0 ||
       state.selectedCharAnimes.length > 0 ||
       el.selectPopularity.value !== 'popular' ||
       el.inputMinYear.value.trim() !== '');
+  if (el.btnCancelLeave) {
+    el.btnCancelLeave.textContent =
+      state.room.status === 'lobby'
+        ? 'Ficar no lobby'
+        : state.room.status === 'finished'
+          ? 'Ficar na sala'
+          : 'Continuar jogando';
+  }
   if (el.modalLeaveText) {
     if (state.room.status === 'lobby') {
       el.modalLeaveText.textContent = hasCustomLobbyConfig
@@ -1356,6 +1465,47 @@ function handleKickButtonClick(e) {
 
 el.lobbyPlayers.addEventListener('click', handleKickButtonClick);
 el.gameLeaderboard.addEventListener('click', handleKickButtonClick);
+if (el.lobbyTeamsWrap) {
+  el.lobbyTeamsWrap.addEventListener('click', (e) => {
+    const kickBtn = e.target.closest('.btn-kick');
+    if (kickBtn) {
+      handleKickButtonClick(e);
+      return;
+    }
+    const joinBtn = e.target.closest('[data-join-team]');
+    if (joinBtn) {
+      const targetTeam = joinBtn.dataset.joinTeam;
+      socket.emit('room:setTeam', { team: targetTeam }, (res) => {
+        if (!res?.ok) showToast(res?.error || 'Não foi possível entrar neste time.');
+      });
+      return;
+    }
+    if (e.target.closest('#btn-balance-teams')) {
+      if (!isHost()) return;
+      socket.emit('room:balanceTeams', {}, (res) => {
+        if (!res?.ok) showToast(res?.error || 'Não foi possível balancear os times.');
+      });
+    }
+  });
+}
+
+function clearTransientRoomBanners() {
+  [el.homeError, el.joinError, el.lobbyError, el.renameError, el.inviteError].forEach((node) => {
+    if (!node) return;
+    node.textContent = '';
+    node.classList.add('hidden');
+  });
+  if (el.inputRoomCode) el.inputRoomCode.removeAttribute('aria-invalid');
+  if (el.copyFallbackWrap) el.copyFallbackWrap.classList.add('hidden');
+  if (el.inputCopyFallback) el.inputCopyFallback.value = '';
+}
+
+function clearClassicGuessTimer() {
+  if (state.classicGuessTimer) {
+    clearTimeout(state.classicGuessTimer);
+    state.classicGuessTimer = null;
+  }
+}
 
 function performLeaveRoom() {
   const leavingCode = state.room?.code || null;
@@ -1364,6 +1514,9 @@ function performLeaveRoom() {
   stopFinishCountdown();
   stopRoundTimer();
   clearRetryFeedbackTimer();
+  clearSubmitGuessGuard();
+  clearClassicGuessTimer();
+  clearTransientRoomBanners();
   clearSession(leavingCode);
   socket.emit('room:leave', {}, () => {
     state.room = null;
@@ -1444,17 +1597,28 @@ document.addEventListener('keydown', (e) => {
 });
 
 el.btnNextRound.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && Date.now() - state.revealOpenedAt < 700) {
+  if ((e.key === 'Enter' || e.key === ' ') && Date.now() - state.revealOpenedAt < 700) {
     e.preventDefault();
     e.stopPropagation();
   }
 });
+
+function showInviteChecking() {
+  el.inviteUnavailableState.classList.add('hidden');
+  el.formInviteJoin.classList.add('hidden');
+  el.inviteError.classList.add('hidden');
+  el.inviteStatusText.textContent = 'Verificando sala...';
+  el.inviteStatusText.classList.remove('hidden');
+  el.inviteAltFooter.classList.remove('hidden');
+  el.btnInviteJoin.disabled = true;
+}
 
 function showInviteUnavailable(message) {
   el.inviteStatusText.classList.add('hidden');
   el.formInviteJoin.classList.add('hidden');
   el.inviteError.classList.add('hidden');
   el.inviteAltFooter.classList.add('hidden');
+  el.btnInviteJoin.disabled = true;
   el.inviteUnavailableMsg.textContent = message;
   el.inviteUnavailableState.classList.remove('hidden');
 }
@@ -1465,11 +1629,13 @@ function showInviteAvailable(statusText, buttonLabel) {
   el.inviteStatusText.classList.remove('hidden');
   el.formInviteJoin.classList.remove('hidden');
   el.inviteAltFooter.classList.remove('hidden');
+  el.btnInviteJoin.disabled = false;
   el.btnInviteJoin.textContent = buttonLabel;
 }
 
 async function loadInvitePreview(code) {
   if (!code || code.length !== 4) return;
+  showInviteChecking();
   try {
     const res = await fetch(`/api/room/${encodeURIComponent(code)}`, { cache: 'no-store' });
     if (!res.ok) {
@@ -1505,14 +1671,18 @@ async function loadInvitePreview(code) {
       );
     }
   } catch {
-    // keep default invite copy on transient error
+    showInviteAvailable(
+      'Escolha seu apelido e clique em Entrar para se juntar aos seus amigos.',
+      'Entrar na sala'
+    );
   }
 }
 
 // --- Init from URL & Session Recovery ---
 (function initFromUrl() {
   const params = new URLSearchParams(window.location.search);
-  const urlCode = extractRoomCode(params.get('room') || '');
+  const rawRoomParam = (params.get('room') || '').trim();
+  const urlCode = extractRoomCode(rawRoomParam);
   const savedNick = localStorage.getItem('animequiz_nick') || '';
 
   el.inputNickname.value = savedNick;
@@ -1527,6 +1697,11 @@ async function loadInvitePreview(code) {
     if (isDesktopFinePointer()) {
       setTimeout(() => el.inputInviteNickname.focus(), 60);
     }
+  } else if (rawRoomParam) {
+    el.homeError.textContent =
+      'Link de convite inválido ou incompleto. Digite o código de 4 caracteres ou crie uma sala.';
+    el.homeError.classList.remove('hidden');
+    history.replaceState(null, '', '/');
   }
 
   pollStatus();
@@ -1619,10 +1794,12 @@ function saveNick(val) {
 
 function setHomePending(pending, action = null) {
   state.isJoiningOrCreating = pending;
-  el.btnCreateRoom.disabled = pending;
-  el.btnJoinRoom.disabled = pending;
-  el.btnInviteJoin.disabled = pending;
-  el.btnInviteCreateNew.disabled = pending;
+  const busyBtns = [el.btnCreateRoom, el.btnJoinRoom, el.btnInviteJoin, el.btnInviteCreateNew];
+  busyBtns.forEach((b) => {
+    if (!b) return;
+    b.disabled = pending;
+    b.setAttribute('aria-busy', String(pending));
+  });
   if (pending) {
     if (action === 'create') el.btnCreateRoom.textContent = 'Criando...';
     if (action === 'inviteCreate') el.btnInviteCreateNew.textContent = 'Criando...';
@@ -1675,6 +1852,7 @@ function createRoomFlow(fromInvite = false) {
       return;
     }
     state.myId = res.playerId;
+    clearTransientRoomBanners();
     saveSession(res.code, res.playerToken);
     history.replaceState(null, '', `?room=${res.code}`);
   });
@@ -1685,9 +1863,13 @@ function joinRoomFlow(rawCode, rawNick, errorNode) {
   errorNode.classList.add('hidden');
   el.homeError.classList.add('hidden');
   el.inputRoomCode.removeAttribute('aria-invalid');
-  const roomCode = extractRoomCode(rawCode);
+  const rawTrim = String(rawCode || '').trim();
+  const looksLikeUrl = /^https?:\/\//i.test(rawTrim) || rawTrim.includes('/');
+  const roomCode = extractRoomCode(rawTrim);
   if (roomCode.length < 4) {
-    errorNode.textContent = 'Digite um código de sala de 4 caracteres.';
+    errorNode.textContent = looksLikeUrl
+      ? 'Link de convite sem código de sala válido.'
+      : 'Digite um código de sala de 4 caracteres.';
     errorNode.classList.remove('hidden');
     if (errorNode === el.joinError) {
       el.inputRoomCode.setAttribute('aria-invalid', 'true');
@@ -1732,6 +1914,7 @@ function joinRoomFlow(rawCode, rawNick, errorNode) {
       return;
     }
     state.myId = res.playerId;
+    clearTransientRoomBanners();
     saveSession(res.code, res.playerToken);
     history.replaceState(null, '', `?room=${res.code}`);
   });
@@ -1759,17 +1942,57 @@ el.inputRoomCode.addEventListener('paste', (e) => {
   const pasted = (e.clipboardData || window.clipboardData)?.getData('text');
   if (pasted) {
     e.preventDefault();
-    el.inputRoomCode.value = extractRoomCode(pasted);
-    el.inputRoomCode.removeAttribute('aria-invalid');
-    el.joinError.classList.add('hidden');
+    const rawTrim = pasted.trim();
+    const extracted = extractRoomCode(rawTrim);
+    const looksLikeUrl = /^https?:\/\//i.test(rawTrim) || rawTrim.includes('/');
+    if (!extracted && looksLikeUrl) {
+      el.inputRoomCode.value = rawTrim;
+      el.inputRoomCode.setAttribute('aria-invalid', 'true');
+      el.joinError.textContent = 'Link de convite sem código de sala válido.';
+      el.joinError.classList.remove('hidden');
+    } else {
+      el.inputRoomCode.value = extracted;
+      el.inputRoomCode.removeAttribute('aria-invalid');
+      el.joinError.classList.add('hidden');
+    }
     syncNickHint();
   }
 });
 
 el.inputRoomCode.addEventListener('input', () => {
-  el.inputRoomCode.value = extractRoomCode(el.inputRoomCode.value);
+  const raw = el.inputRoomCode.value;
+  const looksLikeUrl = /^https?:\/\//i.test(raw.trim()) || raw.includes('/') || raw.includes(':');
+  if (looksLikeUrl) {
+    const extractedUrlCode = extractRoomCode(raw);
+    if (extractedUrlCode.length === 4) {
+      el.inputRoomCode.value = extractedUrlCode;
+    }
+    el.inputRoomCode.removeAttribute('aria-invalid');
+    el.joinError.classList.add('hidden');
+    syncNickHint();
+    return;
+  }
+  const extracted = extractRoomCode(raw);
+  el.inputRoomCode.value = extracted;
   el.inputRoomCode.removeAttribute('aria-invalid');
   el.joinError.classList.add('hidden');
+  syncNickHint();
+});
+
+el.inputRoomCode.addEventListener('blur', () => {
+  const raw = el.inputRoomCode.value.trim();
+  const looksLikeUrl = /^https?:\/\//i.test(raw) || raw.includes('/') || raw.includes(':');
+  if (!looksLikeUrl) return;
+  const extracted = extractRoomCode(raw);
+  if (!extracted) {
+    el.inputRoomCode.setAttribute('aria-invalid', 'true');
+    el.joinError.textContent = 'Link de convite sem código de sala válido.';
+    el.joinError.classList.remove('hidden');
+  } else {
+    el.inputRoomCode.value = extracted;
+    el.inputRoomCode.removeAttribute('aria-invalid');
+    el.joinError.classList.add('hidden');
+  }
   syncNickHint();
 });
 
@@ -1785,6 +2008,7 @@ function switchToStandardHome(focusCode = false) {
   el.inviteError.classList.add('hidden');
   el.inputRoomCode.value = '';
   history.replaceState(null, '', '/');
+  syncNickHint();
   if (focusCode) {
     el.inputRoomCode.focus();
   }
@@ -1808,7 +2032,7 @@ el.btnCopyLink.addEventListener('click', async () => {
     el.inputCopyFallback.value = url;
     el.copyFallbackWrap.classList.remove('hidden');
     el.inputCopyFallback.select();
-    showToast('Pressione Ctrl+C para copiar o link.');
+    showToast('Link selecionado — toque em Copiar (ou Ctrl+C no PC).');
   }
 });
 
@@ -1873,7 +2097,11 @@ function updateGuessHintAndRules() {
   const mode = state.activeMode;
   const isSpeed = state.scoringMode === 'speed';
 
-  if (isSpeed) {
+  if (mode === 'dle') {
+    el.guessHint.innerHTML = isSpeed
+      ? '<strong>Velocidade DLE: chutes livres</strong> · Use as pistas de cores e setas (↑/↓) · 10/8/6/5/4 pts.'
+      : '<strong>Clássico DLE: chutes livres</strong> · Use as pistas de cores e setas (↑/↓) · Só o 1º a acertar ganha +1 pt.';
+  } else if (isSpeed) {
     el.guessHint.innerHTML =
       '<strong>Velocidade: chutes ilimitados</strong> · 10/8/6/5/4 pts por ordem de acerto.';
   } else if (mode === 'character') {
@@ -1881,13 +2109,13 @@ function updateGuessHintAndRules() {
       '<strong>Tentativa única · revela no fim</strong> · Escolha o personagem nas sugestões ou clique em Pular.';
   } else if (mode === 'series') {
     el.guessHint.innerHTML =
-      '<strong>Tentativa única · revela no fim</strong> · Escolha a série nas sugestões ou clique em Pular.';
+      '<strong>Tentativa única · revela no fim</strong> · Aceita títulos em português ou inglês · Escolha nas sugestões ou clique em Pular.';
   } else if (mode === 'movie') {
     el.guessHint.innerHTML =
-      '<strong>Tentativa única · revela no fim</strong> · Escolha o filme nas sugestões ou clique em Pular.';
+      '<strong>Tentativa única · revela no fim</strong> · Aceita títulos em português ou inglês · Escolha nas sugestões ou clique em Pular.';
   } else {
     el.guessHint.innerHTML =
-      '<strong>Tentativa única · revela no fim</strong> · Aceita títulos em inglês ou japonês (romaji).';
+      '<strong>Tentativa única · revela no fim</strong> · Aceita títulos em inglês, português ou japonês (romaji) · Escolha nas sugestões ou clique em Pular.';
   }
 
   if (el.rulesInline) {
@@ -1909,8 +2137,21 @@ function updateScoringModeUI(scoringMode) {
   updateGuessHintAndRules();
 }
 
+function updateTeamModeUI(teamMode) {
+  const valid = ['ffa', '2v2', '3v3'];
+  state.teamMode = valid.includes(teamMode) ? teamMode : 'ffa';
+  if (el.teamModeSelector) {
+    el.teamModeSelector.querySelectorAll('[data-team-mode]').forEach((chip) => {
+      const isActive = chip.dataset.teamMode === state.teamMode;
+      chip.classList.toggle('active', isActive);
+      chip.setAttribute('aria-pressed', String(isActive));
+    });
+  }
+  updateGuessHintAndRules();
+}
+
 function updateModeUI(mode, openingFormat = null) {
-  const allowedModes = ['anime', 'character', 'opening', 'series', 'movie'];
+  const allowedModes = ['anime', 'character', 'opening', 'series', 'movie', 'dle'];
   state.activeMode = allowedModes.includes(mode) ? mode : 'anime';
   if (openingFormat === 'audio' || openingFormat === 'video') {
     state.openingFormat = openingFormat;
@@ -1920,6 +2161,7 @@ function updateModeUI(mode, openingFormat = null) {
   const isOpening = state.activeMode === 'opening';
   const isSeries = state.activeMode === 'series';
   const isMovie = state.activeMode === 'movie';
+  const isDle = state.activeMode === 'dle';
   const isAudioOpening = isOpening && state.openingFormat === 'audio';
 
   el.modeSelector.querySelectorAll('.mode-card').forEach((card) => {
@@ -1936,6 +2178,27 @@ function updateModeUI(mode, openingFormat = null) {
     card.title = unavailable ? 'Indisponível neste servidor no momento' : '';
   });
 
+  if (el.modeUnavailableNote) {
+    const unavailableNames = [];
+    if (state.seriesAvailable === false) unavailableNames.push('Séries');
+    if (state.movieAvailable === false) unavailableNames.push('Filmes');
+    if (unavailableNames.length > 0) {
+      el.modeUnavailableNote.textContent = `${unavailableNames.join(' e ')} ${
+        unavailableNames.length === 1 ? 'indisponível' : 'indisponíveis'
+      } neste servidor no momento.`;
+      el.modeUnavailableNote.classList.remove('hidden');
+    } else {
+      el.modeUnavailableNote.textContent = '';
+      el.modeUnavailableNote.classList.add('hidden');
+    }
+  }
+
+  if (el.dleThemeWrap) {
+    el.dleThemeWrap.classList.toggle('hidden', !isDle);
+  }
+  if (el.advancedFilters) {
+    el.advancedFilters.classList.toggle('hidden', isDle);
+  }
   el.openingFormatWrap.classList.toggle('hidden', !isOpening);
   el.openingFormatSelector.querySelectorAll('.format-pill').forEach((pill) => {
     const isActive = pill.dataset.format === state.openingFormat;
@@ -1970,15 +2233,17 @@ function updateModeUI(mode, openingFormat = null) {
 
   el.gameModeBadge.textContent = isChar
     ? 'Personagens'
-    : isOpening
-      ? state.openingFormat === 'video'
-        ? 'Opening · Vídeo'
-        : 'Opening · Áudio'
-      : isSeries
-        ? 'Séries'
-        : isMovie
-          ? 'Filmes'
-          : 'Animes';
+    : isDle
+      ? 'Modo DLE'
+      : isOpening
+        ? state.openingFormat === 'video'
+          ? 'Opening · Vídeo'
+          : 'Opening · Áudio'
+        : isSeries
+          ? 'Séries'
+          : isMovie
+            ? 'Filmes'
+            : 'Animes';
 
   el.frameCard.classList.toggle('mode-character', isChar);
   el.frameCard.classList.toggle('mode-opening-audio', isAudioOpening);
@@ -1995,9 +2260,10 @@ function updateModeUI(mode, openingFormat = null) {
           : 'Frame do anime do quiz'
   );
 
-  el.inputGuess.placeholder = isChar
-    ? 'Digite o nome do personagem...'
-    : isSeries
+  el.inputGuess.placeholder =
+    isChar || isDle
+      ? 'Digite o nome do personagem...'
+      : isSeries
       ? 'Digite o nome da série...'
       : isMovie
         ? 'Digite o nome do filme...'
@@ -2052,44 +2318,36 @@ function emitSettings(
   scoringOverride = null
 ) {
   if (!isHost()) return;
-  el.yearValidationMsg.classList.add('hidden');
+  hideFieldNotice(el.yearValidationMsg);
+  hideFieldNotice(el.roundsValidationMsg);
+  hideFieldNotice(el.timeValidationMsg);
   el.inputMinYear.removeAttribute('aria-invalid');
+  el.inputRounds.removeAttribute('aria-invalid');
   if (el.inputRoundTime) el.inputRoundTime.removeAttribute('aria-invalid');
-  if (el.roundsValidationMsg) {
-    el.roundsValidationMsg.classList.add('hidden');
-    el.roundsValidationMsg.textContent = '';
-  }
-  if (el.timeValidationMsg) {
-    el.timeValidationMsg.classList.add('hidden');
-    el.timeValidationMsg.textContent = '';
-  }
 
   const rawRounds = String(el.inputRounds.value || '').trim();
   let rounds = Math.floor(Number(rawRounds));
   if (!Number.isFinite(rounds) || rounds < 1) {
     updateRoundPresetHighlight(0);
     if (!clampValues) {
-      if (rawRounds !== '' && el.roundsValidationMsg) {
-        el.roundsValidationMsg.textContent = 'Mínimo de 1 rodada.';
-        el.roundsValidationMsg.classList.remove('hidden');
+      if (rawRounds !== '') {
+        el.inputRounds.setAttribute('aria-invalid', 'true');
+        showFieldNotice(el.roundsValidationMsg, 'Mínimo de 1 rodada.');
       }
       return;
     }
     rounds = 1;
     el.inputRounds.value = '1';
-    if (el.roundsValidationMsg) {
-      el.roundsValidationMsg.textContent = 'Rodadas ajustadas para 1 (mínimo).';
-      el.roundsValidationMsg.classList.remove('hidden');
-    }
+    showFieldNotice(el.roundsValidationMsg, 'Rodadas ajustadas para 1 (mínimo).', true);
   } else if (rounds > 200) {
     rounds = 200;
-    if (el.roundsValidationMsg) {
-      el.roundsValidationMsg.textContent = clampValues
-        ? 'Rodadas ajustadas para 200 (máximo).'
-        : 'Máximo de 200 rodadas.';
-      el.roundsValidationMsg.classList.remove('hidden');
+    if (clampValues) {
+      el.inputRounds.value = '200';
+      showFieldNotice(el.roundsValidationMsg, 'Rodadas ajustadas para 200 (máximo).', true);
+    } else {
+      el.inputRounds.setAttribute('aria-invalid', 'true');
+      showFieldNotice(el.roundsValidationMsg, 'Máximo de 200 rodadas.');
     }
-    if (clampValues) el.inputRounds.value = '200';
   }
 
   let roundTimeSec = state.roundTimeSec || 0;
@@ -2100,41 +2358,34 @@ function emitSettings(
     } else {
       const parsedTime = Math.floor(Number(rawTime));
       if (!Number.isFinite(parsedTime) || parsedTime < 0) {
-        if (el.timeValidationMsg) {
-          el.timeValidationMsg.textContent = 'Informe 0 (livre) ou entre 10 e 120s.';
-          el.timeValidationMsg.classList.remove('hidden');
+        if (!clampValues) {
+          el.inputRoundTime.setAttribute('aria-invalid', 'true');
+          showFieldNotice(el.timeValidationMsg, 'Informe 0 (livre) ou entre 10 e 120s.');
+          return;
         }
-        el.inputRoundTime.setAttribute('aria-invalid', 'true');
-        if (!clampValues) return;
         roundTimeSec = 0;
         el.inputRoundTime.value = '';
+        el.inputRoundTime.removeAttribute('aria-invalid');
+        showFieldNotice(el.timeValidationMsg, 'Tempo inválido — ajustado para Livre (0).', true);
       } else if (parsedTime > 0 && parsedTime < 10) {
         if (!clampValues) {
-          if (el.timeValidationMsg) {
-            el.timeValidationMsg.textContent = 'Mínimo de 10s (ou 0 para livre).';
-            el.timeValidationMsg.classList.remove('hidden');
-          }
           el.inputRoundTime.setAttribute('aria-invalid', 'true');
+          showFieldNotice(el.timeValidationMsg, 'Mínimo de 10s (ou 0 para livre).');
           return;
         }
         roundTimeSec = 10;
         el.inputRoundTime.value = '10';
-        if (el.timeValidationMsg) {
-          el.timeValidationMsg.textContent = 'Tempo ajustado para 10s (mínimo).';
-          el.timeValidationMsg.classList.remove('hidden');
-        }
+        el.inputRoundTime.removeAttribute('aria-invalid');
+        showFieldNotice(el.timeValidationMsg, 'Tempo ajustado para 10s (mínimo).', true);
       } else if (parsedTime > 120) {
         roundTimeSec = 120;
-        if (el.timeValidationMsg) {
-          el.timeValidationMsg.textContent = clampValues
-            ? 'Tempo ajustado para 120s (máximo).'
-            : 'Tempo máximo é 120s.';
-          el.timeValidationMsg.classList.remove('hidden');
-        }
         if (!clampValues) {
           el.inputRoundTime.setAttribute('aria-invalid', 'true');
+          showFieldNotice(el.timeValidationMsg, 'Tempo máximo é 120s.');
         } else {
           el.inputRoundTime.value = '120';
+          el.inputRoundTime.removeAttribute('aria-invalid');
+          showFieldNotice(el.timeValidationMsg, 'Tempo ajustado para 120s (máximo).', true);
         }
       } else {
         roundTimeSec = parsedTime;
@@ -2151,16 +2402,19 @@ function emitSettings(
       minYear = parsedYear;
     } else if (!clampValues) {
       if (rawYear.length >= 4) {
-        el.yearValidationMsg.textContent = `Informe um ano entre 1960 e ${CURRENT_YEAR}.`;
-        el.yearValidationMsg.classList.remove('hidden');
         el.inputMinYear.setAttribute('aria-invalid', 'true');
+        showFieldNotice(el.yearValidationMsg, `Informe um ano entre 1960 e ${CURRENT_YEAR}.`);
       }
       return;
     } else {
       minYear = 0;
-      el.inputMinYear.setAttribute('aria-invalid', 'true');
-      el.yearValidationMsg.textContent = `Informe um ano entre 1960 e ${CURRENT_YEAR}.`;
-      el.yearValidationMsg.classList.remove('hidden');
+      el.inputMinYear.value = '';
+      el.inputMinYear.removeAttribute('aria-invalid');
+      showFieldNotice(
+        el.yearValidationMsg,
+        `Ano inválido — ajustado para Qualquer ano (1960–${CURRENT_YEAR}).`,
+        true
+      );
     }
   }
 
@@ -2176,7 +2430,9 @@ function emitSettings(
   socket.emit('room:updateSettings', {
     mode,
     openingFormat,
+    dleTheme: state.dleTheme || 'all',
     scoringMode,
+    teamMode: state.teamMode || 'ffa',
     rounds,
     roundTimeSec,
     popularityTier: el.selectPopularity.value,
@@ -2190,14 +2446,98 @@ el.modeSelector.addEventListener('click', (e) => {
   const card = e.target.closest('.mode-card');
   if (!card || card.disabled || !isHost()) return;
   const newMode = card.dataset.mode;
+  const removed = state.selectedGenres.filter((g) => !isGenreSupportedInMode(g, newMode));
   const pruned = state.selectedGenres.filter((g) => isGenreSupportedInMode(g, newMode));
-  if (pruned.length !== state.selectedGenres.length) {
+  if (removed.length > 0) {
     state.selectedGenres = pruned;
     syncGenreChipsUI();
+    const modeNames = {
+      anime: 'Animes',
+      character: 'Personagens',
+      opening: 'Openings',
+      series: 'Séries',
+      movie: 'Filmes'
+    };
+    const removedLabels = removed.map(getGenreLabel).join(', ');
+    showToast(
+      `${removed.length === 1 ? 'Gênero removido' : 'Gêneros removidos'} ao trocar para ${
+        modeNames[newMode] || newMode
+      }: ${removedLabels}.`
+    );
   }
   updateModeUI(newMode);
   emitSettings(true, newMode);
 });
+
+if (el.dleThemeSelector) {
+  el.dleThemeSelector.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-dle-theme]');
+    if (!chip || !isHost()) return;
+    state.dleTheme = chip.dataset.dleTheme || 'all';
+    syncDleThemeUI();
+    emitSettings(true);
+  });
+}
+
+function syncDleThemeUI(dleThemes = null) {
+  if (!el.dleThemeSelector) return;
+  const counts = new Map(
+    Array.isArray(dleThemes) ? dleThemes.map((t) => [t.id, t]) : []
+  );
+  el.dleThemeSelector.querySelectorAll('[data-dle-theme]').forEach((chip) => {
+    const id = chip.dataset.dleTheme;
+    const isActive = id === (state.dleTheme || 'all');
+    chip.classList.toggle('active', isActive);
+    chip.setAttribute('aria-pressed', String(isActive));
+    if (counts.size > 0 && id !== 'all') {
+      const info = counts.get(id);
+      if (info) {
+        chip.title = info.count > 0 ? `${info.count} personagens prontos` : 'Carregando...';
+      }
+    }
+  });
+}
+
+function renderDleHeaders(columns) {
+  if (!el.dleThead) return;
+  const cols = Array.isArray(columns) ? columns : [];
+  el.dleThead.innerHTML = `<tr><th>Personagem</th>${cols
+    .map((c) => `<th>${escapeHtml(c.label)}</th>`)
+    .join('')}</tr>`;
+}
+
+function buildDleRowHtml(row) {
+  const ch = row.character || {};
+  const thumbHtml = ch.image
+    ? `<img class="dle-char-thumb" src="${escapeHtml(ch.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+    : `<div class="dle-char-fallback" aria-hidden="true">${escapeHtml(getFirstGrapheme(ch.name))}</div>`;
+  const cellsHtml = (row.cells || [])
+    .map((cell) => {
+      const arrow =
+        cell.direction === 'up'
+          ? '<span class="dle-dir-arrow" aria-label="maior">↑</span>'
+          : cell.direction === 'down'
+            ? '<span class="dle-dir-arrow" aria-label="menor">↓</span>'
+            : '';
+      return `<td class="dle-cell ${escapeHtml(cell.status)}" data-label="${escapeHtml(cell.label)}"><span class="dle-cell-val"><span>${escapeHtml(cell.display)}</span>${arrow}</span></td>`;
+    })
+    .join('');
+  return `<tr class="dle-row"><td class="dle-char-cell"><div class="dle-char-inner">${thumbHtml}<span class="dle-char-name" title="${escapeHtml(ch.name)}">${escapeHtml(ch.name)}</span></div></td>${cellsHtml}</tr>`;
+}
+
+function renderDleBoard() {
+  if (!el.dleStage) return;
+  const hasRows = state.dleRows.length > 0;
+  if (el.dleTable) el.dleTable.classList.toggle('hidden', !hasRows);
+  if (el.dleEmptyState) el.dleEmptyState.classList.toggle('hidden', hasRows);
+  if (el.dleAttemptsBadge) {
+    const n = state.dleRows.length;
+    el.dleAttemptsBadge.textContent = n === 1 ? '1 tentativa' : `${n} tentativas`;
+  }
+  if (el.dleTbody) {
+    el.dleTbody.innerHTML = state.dleRows.map(buildDleRowHtml).join('');
+  }
+}
 
 el.openingFormatSelector.addEventListener('click', (e) => {
   const pill = e.target.closest('.format-pill');
@@ -2214,6 +2554,15 @@ if (el.scoringModeSelector) {
     const newScoring = pill.dataset.scoring;
     updateScoringModeUI(newScoring);
     emitSettings(true, null, null, newScoring);
+  });
+}
+
+if (el.teamModeSelector) {
+  el.teamModeSelector.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-team-mode]');
+    if (!chip || !isHost()) return;
+    updateTeamModeUI(chip.dataset.teamMode);
+    emitSettings(true);
   });
 }
 
@@ -2314,9 +2663,22 @@ el.btnResetFilters.addEventListener('click', () => {
 
 el.btnStartGame.addEventListener('click', () => {
   if (state.isStartingGame || el.btnStartGame.disabled) return;
+  const rawRoundsVal = String(el.inputRounds?.value || '').trim();
+  const parsedRoundsVal = Math.floor(Number(rawRoundsVal));
+  const needsClamp =
+    !rawRoundsVal ||
+    !Number.isFinite(parsedRoundsVal) ||
+    parsedRoundsVal < 1 ||
+    [el.inputRounds, el.inputRoundTime, el.inputMinYear].some(
+      (inp) => inp && inp.getAttribute('aria-invalid') === 'true'
+    );
+  if (needsClamp) {
+    emitSettings(true);
+  }
   el.lobbyError.classList.add('hidden');
   state.isStartingGame = true;
   el.btnStartGame.disabled = true;
+  el.btnStartGame.setAttribute('aria-busy', 'true');
   el.btnStartGame.textContent = 'Iniciando...';
   clearTimeout(state.startGameTimeout);
   state.startGameTimeout = setTimeout(() => {
@@ -2374,6 +2736,7 @@ function searchCatalog(query) {
 
   const scored = [];
   for (const item of state.catalog) {
+    if (state.activeMode === 'dle' && state.dleGuessedIds.has(item.id)) continue;
     let bestScore = Infinity;
     let bestAlias = '';
     for (let i = 0; i < item.aliases.length; i++) {
@@ -2481,11 +2844,15 @@ function renderAutocomplete() {
     el.inputGuess.setAttribute('aria-expanded', 'false');
     el.inputGuess.removeAttribute('aria-activedescendant');
     if (el.autocompleteEmptyMsg) {
-      el.autocompleteEmptyMsg.textContent = `${noun} corresponde a "${rawQuery}"`;
+      const recoveryHint =
+        state.activeMode === 'character'
+          ? 'Tente parte do nome ou apelido.'
+          : 'Tente parte do título em inglês, português ou romaji.';
+      el.autocompleteEmptyMsg.textContent = `${noun} corresponde a "${rawQuery}". ${recoveryHint}`;
       el.autocompleteEmptyMsg.classList.remove('hidden');
     }
     if (el.acLiveStatus) {
-      el.acLiveStatus.textContent = `${noun} corresponde a "${rawQuery}"`;
+      el.acLiveStatus.textContent = `${noun} corresponde a "${rawQuery}".`;
     }
     return;
   }
@@ -2526,6 +2893,9 @@ function renderAutocomplete() {
     .join('');
 
   el.autocompleteList.classList.remove('hidden');
+  if (state.activeSuggestionIndex === -1) {
+    el.autocompleteList.scrollTop = 0;
+  }
   applyAutocompleteDirection();
   el.inputGuess.setAttribute('aria-expanded', 'true');
   if (state.activeSuggestionIndex >= 0) {
@@ -2577,20 +2947,62 @@ function submitAnimeChoice(item) {
     return;
   }
   closeAutocomplete();
+  const payload = {
+    animeId: item.id,
+    guessText: item.canonicalTitle
+  };
+
+  if (state.activeMode === 'dle') {
+    state.isSubmittingGuess = true;
+    clearTimeout(state.submitGuessTimer);
+    state.submitGuessTimer = setTimeout(clearSubmitGuessGuard, 2500);
+    el.inputGuess.value = '';
+    socket.emit('game:guess', payload, (ack) => {
+      clearSubmitGuessGuard();
+      if (!ack?.ok) {
+        showToast('Não foi possível enviar o chute. Tente novamente.');
+      }
+    });
+    return;
+  }
+
+  el.inputGuess.value = item.canonicalTitle;
+
   if (state.scoringMode !== 'speed') {
     state.hasRespondedThisRound = true;
     lockRoundInputs(true);
+    clearClassicGuessTimer();
+    const recoverClassicGuess = (msg) => {
+      if (
+        state.room?.status !== 'playing' ||
+        state.mySpeedSolved ||
+        !el.guessFeedback.classList.contains('hidden')
+      ) {
+        return;
+      }
+      state.hasRespondedThisRound = false;
+      lockRoundInputs(false);
+      el.guessFeedback.classList.remove('hidden', 'correct-first', 'correct-late', 'skipped', 'locked');
+      el.guessFeedback.classList.add('wrong');
+      el.guessFeedback.textContent = msg;
+      el.inputGuess.focus();
+    };
+    state.classicGuessTimer = setTimeout(() => {
+      state.classicGuessTimer = null;
+      recoverClassicGuess('Sem resposta do servidor — tente enviar novamente.');
+    }, 5000);
+    socket.emit('game:guess', payload, (ack) => {
+      clearClassicGuessTimer();
+      if (!ack?.ok) {
+        recoverClassicGuess('Não foi possível registrar o palpite. Tente novamente.');
+      }
+    });
   } else {
     state.isSubmittingGuess = true;
     clearTimeout(state.submitGuessTimer);
     state.submitGuessTimer = setTimeout(clearSubmitGuessGuard, 1500);
+    socket.emit('game:guess', payload);
   }
-  el.inputGuess.value = item.canonicalTitle;
-
-  socket.emit('game:guess', {
-    animeId: item.id,
-    guessText: item.canonicalTitle
-  });
 }
 
 el.inputGuess.addEventListener('input', () => {
@@ -2675,6 +3087,24 @@ el.inputGuess.addEventListener('keydown', (e) => {
           : state.activeSuggestionIndex - 1;
       updateActiveSuggestionHighlight();
     }
+  } else if (
+    e.key === 'Home' &&
+    state.filteredMatches.length > 0 &&
+    !el.autocompleteList.classList.contains('hidden')
+  ) {
+    e.preventDefault();
+    state.lastAutoHighlightAt = 0;
+    state.activeSuggestionIndex = 0;
+    updateActiveSuggestionHighlight();
+  } else if (
+    e.key === 'End' &&
+    state.filteredMatches.length > 0 &&
+    !el.autocompleteList.classList.contains('hidden')
+  ) {
+    e.preventDefault();
+    state.lastAutoHighlightAt = 0;
+    state.activeSuggestionIndex = state.filteredMatches.length - 1;
+    updateActiveSuggestionHighlight();
   } else if (e.key === 'Escape') {
     closeAutocomplete();
   } else if (e.key === 'Enter') {
@@ -2753,12 +3183,22 @@ function renderPlayersList(container, players, mode = 'lobby') {
       ? document.activeElement.dataset.kickId
       : null;
   const hostCanKick = isHost() && mode !== 'final';
+  const isTeamRoom = state.room && state.room.teamMode && state.room.teamMode !== 'ffa';
+  const activeIds = new Set();
+  if (isTeamRoom && state.room.status === 'playing' && state.room.teamTurns) {
+    if (state.room.teamTurns.A?.activePlayerId) activeIds.add(state.room.teamTurns.A.activePlayerId);
+    if (state.room.teamTurns.B?.activePlayerId) activeIds.add(state.room.teamTurns.B.activePlayerId);
+  }
   container.innerHTML = players
     .map((p) => {
       const isMe = p.id === state.myId;
       const initial = getFirstGrapheme(p.name);
       const hostTag = p.isHost ? `<span class="host-badge">Host</span>` : '';
-      const youTag = isMe && mode !== 'game' ? ' (você)' : '';
+      const youTag = isMe && mode !== 'game' ? `<span class="you-tag">(você)</span>` : '';
+      const teamTag =
+        isTeamRoom && mode !== 'lobby' && (p.team === 'A' || p.team === 'B')
+          ? `<span class="team-badge ${p.team === 'A' ? 'team-a' : 'team-b'}">${p.team}</span>`
+          : '';
       const offlineClass = p.connected === false ? 'offline' : '';
 
       let statusLine = '';
@@ -2787,8 +3227,17 @@ function renderPlayersList(container, players, mode = 'lobby') {
             statusLine = `<div class="player-sub status-answered">${mePrefix}Palpite enviado</div>`;
           }
           extraClass = 'responded';
+        } else if (isTeamRoom && !activeIds.has(p.id) && state.room.status === 'playing') {
+          statusLine = `<div class="player-sub">${mePrefix}Na espera</div>`;
         } else {
-          statusLine = `<div class="player-sub">${mePrefix}Pensando...</div>`;
+          const attempts = Number(p.dleAttempts) || 0;
+          if (isTeamRoom && activeIds.has(p.id) && state.room.status === 'playing') {
+            statusLine = `<div class="player-sub status-turn">${mePrefix}VEZ · ${attempts > 0 && state.activeMode === 'dle' ? `${attempts} ${attempts === 1 ? 'tentativa' : 'tentativas'}` : 'Respondendo...'}</div>`;
+          } else if (state.activeMode === 'dle' && attempts > 0) {
+            statusLine = `<div class="player-sub">${mePrefix}${attempts} ${attempts === 1 ? 'tentativa' : 'tentativas'}</div>`;
+          } else {
+            statusLine = `<div class="player-sub">${mePrefix}Pensando...</div>`;
+          }
         }
       } else if (mode === 'lobby' && p.isHost) {
         statusLine = `<div class="player-sub">Anfitrião da sala</div>`;
@@ -2808,7 +3257,7 @@ function renderPlayersList(container, players, mode = 'lobby') {
           <div class="player-left">
             <div class="avatar" style="background:${escapeHtml(p.color)}">${escapeHtml(initial)}</div>
             <div class="player-info">
-              <div class="player-name"><span class="player-name-text">${rankPrefix}${escapeHtml(p.name)}${youTag}</span>${hostTag}</div>
+              <div class="player-name">${teamTag}<span class="player-name-text" title="${escapeHtml(p.name)}">${rankPrefix}${escapeHtml(p.name)}</span>${youTag}${hostTag}</div>
               ${statusLine}
             </div>
           </div>
@@ -2824,6 +3273,12 @@ function renderPlayersList(container, players, mode = 'lobby') {
     );
     if (nextKickBtn) nextKickBtn.focus({ preventScroll: true });
   }
+
+  if (mode === 'lobby' && el.lobbyPlayersScrollHint) {
+    el.lobbyPlayersScrollHint.classList.toggle('hidden', players.length <= 8);
+  } else if (mode === 'game' && el.gamePlayersScrollHint) {
+    el.gamePlayersScrollHint.classList.toggle('hidden', players.length <= 8);
+  }
 }
 
 function getPopularityLabel(tier) {
@@ -2831,7 +3286,7 @@ function getPopularityLabel(tier) {
     mainstream: 'Super famosos (Top 80)',
     popular: 'Populares (Top 200)',
     all: 'Catálogo completo',
-    underdog: 'Modo Hard / Lado B'
+    underdog: 'Modo Hard (Lado B)'
   };
   return map[tier] || 'Populares';
 }
@@ -2858,12 +3313,183 @@ function formatGenresSummary(genres) {
   return `${labels[0]}, ${labels[1]} +${labels.length - 2}`;
 }
 
+function renderLobbyTeams(room) {
+  if (!el.lobbyTeamsWrap) return;
+  const teamMode = room.settings?.teamMode || 'ffa';
+  const isTeam = teamMode !== 'ffa';
+  el.lobbyTeamsWrap.classList.toggle('hidden', !isTeam);
+  el.lobbyPlayers.classList.toggle('hidden', isTeam);
+  if (!isTeam) return;
+
+  if (el.lobbyPlayersScrollHint) el.lobbyPlayersScrollHint.classList.add('hidden');
+  if (el.btnBalanceTeams) el.btnBalanceTeams.classList.toggle('hidden', !isHost());
+
+  const teamSize = Number(room.teamSize) || (teamMode === '3v3' ? 3 : 2);
+  const players = Array.isArray(room.players) ? room.players : [];
+  const teamA = players.filter((p) => p.team === 'A');
+  const teamB = players.filter((p) => p.team === 'B');
+  const unassigned = players.filter((p) => p.team !== 'A' && p.team !== 'B');
+  const me = players.find((p) => p.id === state.myId);
+
+  if (el.teamCountA) el.teamCountA.textContent = `${teamA.length}/${teamSize}`;
+  if (el.teamCountB) el.teamCountB.textContent = `${teamB.length}/${teamSize}`;
+
+  el.lobbyTeamsWrap.querySelectorAll('[data-join-team]').forEach((btn) => {
+    const t = btn.dataset.joinTeam;
+    const count = t === 'A' ? teamA.length : teamB.length;
+    const isMyTeam = me?.team === t;
+    const isFull = !isMyTeam && count >= teamSize;
+    btn.disabled = isMyTeam || isFull;
+    btn.textContent = isMyTeam ? 'Seu time' : isFull ? 'Cheio' : 'Entrar';
+  });
+
+  if (el.lobbyTeamAList) {
+    if (teamA.length > 0) renderPlayersList(el.lobbyTeamAList, teamA, 'lobby');
+    else el.lobbyTeamAList.innerHTML = `<li class="team-empty-slot">Vagas abertas (${teamSize})</li>`;
+  }
+  if (el.lobbyTeamBList) {
+    if (teamB.length > 0) renderPlayersList(el.lobbyTeamBList, teamB, 'lobby');
+    else el.lobbyTeamBList.innerHTML = `<li class="team-empty-slot">Vagas abertas (${teamSize})</li>`;
+  }
+  if (el.lobbyTeamUnassignedWrap && el.lobbyTeamUnassigned) {
+    el.lobbyTeamUnassignedWrap.classList.toggle('hidden', unassigned.length === 0);
+    if (unassigned.length > 0) renderPlayersList(el.lobbyTeamUnassigned, unassigned, 'lobby');
+  }
+}
+
+function renderGameTeamScoreboard(room) {
+  if (!el.gameTeamScoreboard) return;
+  const teamMode = room.teamMode || room.settings?.teamMode || 'ffa';
+  const show = teamMode !== 'ffa' && room.teamScores;
+  el.gameTeamScoreboard.classList.toggle('hidden', !show);
+  if (!show) return;
+
+  const renderCard = (key, cls) => {
+    const ts = room.teamScores?.[key] || { name: `Time ${key}`, score: 0 };
+    const turn = room.teamTurns?.[key];
+    let turnText = '';
+    if (room.status === 'playing' && turn) {
+      if (turn.finished) turnText = 'Todos responderam';
+      else if (turn.activePlayerName) turnText = `Vez: ${turn.activePlayerName}`;
+    } else if (room.status === 'reveal') {
+      turnText = 'Rodada encerrada';
+    }
+    return `
+      <div class="team-score-card ${cls}">
+        <div class="team-score-top">
+          <span class="team-score-name">${escapeHtml(ts.name)}</span>
+          <span class="team-score-val">${formatPoints(ts.score)}</span>
+        </div>
+        ${turnText ? `<div class="team-score-turn" title="${escapeHtml(turnText)}">${escapeHtml(turnText)}</div>` : ''}
+      </div>
+    `;
+  };
+  el.gameTeamScoreboard.innerHTML = renderCard('A', 'team-a') + renderCard('B', 'team-b');
+}
+
+function syncTeamTurnUI(room) {
+  if (!el.turnStatusBanner) return;
+  const teamMode = room.teamMode || room.settings?.teamMode || 'ffa';
+  if (teamMode === 'ffa' || room.status !== 'playing') {
+    el.turnStatusBanner.classList.add('hidden');
+    el.turnStatusBanner.classList.remove('is-my-turn', 'is-waiting');
+    state.lastActiveTurnPlayerId = null;
+    state.lastTurnEndsAt = null;
+    return;
+  }
+
+  const players = Array.isArray(room.players) ? room.players : [];
+  const me = players.find((p) => p.id === state.myId);
+  const myTeam = me?.team;
+  const myTurn = myTeam ? room.teamTurns?.[myTeam] : null;
+  const teamLabel = myTeam === 'A' ? 'Time A' : myTeam === 'B' ? 'Time B' : '';
+
+  // Per-team resetting timer
+  const roundTimeSec = Number(room.settings?.roundTimeSec) || 0;
+  if (roundTimeSec > 0 && myTurn && !myTurn.finished && myTurn.remainingMs > 0) {
+    if (state.lastTurnEndsAt !== myTurn.endsAt || !state.roundTimerInterval) {
+      startRoundTimer(myTurn.remainingMs);
+      state.lastTurnEndsAt = myTurn.endsAt;
+    }
+  } else if (myTurn?.finished || !myTeam) {
+    stopRoundTimer();
+    state.lastTurnEndsAt = null;
+  }
+
+  el.turnStatusBanner.classList.remove('hidden', 'is-my-turn', 'is-waiting');
+
+  if (!myTeam) {
+    state.hasRespondedThisRound = true;
+    lockRoundInputs(true);
+    closeAutocomplete();
+    el.guessInputContainer.classList.add('hidden');
+    el.guessHint.classList.add('hidden');
+    el.turnStatusBanner.classList.add('is-waiting');
+    el.turnStatusBanner.textContent = 'Você está assistindo esta rodada (times completos).';
+    return;
+  }
+
+  if (me?.responseStatus === 'pending') {
+    const isMyTurn = Boolean(myTurn?.activePlayerId && myTurn.activePlayerId === state.myId);
+    if (isMyTurn) {
+      const transitioned = state.lastActiveTurnPlayerId !== state.myId;
+      state.hasRespondedThisRound = false;
+      lockRoundInputs(false);
+      el.guessInputContainer.classList.remove('hidden');
+      el.guessHint.classList.remove('hidden');
+      el.guessFeedback.classList.add('hidden');
+      el.waitingOthersBar.classList.add('hidden');
+      el.turnStatusBanner.classList.add('is-my-turn');
+      el.turnStatusBanner.textContent = `Sua vez de responder! (${teamLabel})`;
+      if (transitioned) {
+        if (state.lastActiveTurnPlayerId !== null) {
+          showToast('Sua vez de responder!');
+        }
+        if (isDesktopFinePointer()) {
+          setTimeout(() => el.inputGuess.focus(), 50);
+        }
+      }
+      state.lastActiveTurnPlayerId = state.myId;
+    } else {
+      state.hasRespondedThisRound = true;
+      lockRoundInputs(true);
+      closeAutocomplete();
+      el.guessInputContainer.classList.add('hidden');
+      el.guessHint.classList.add('hidden');
+      el.waitingOthersBar.classList.add('hidden');
+      el.turnStatusBanner.classList.add('is-waiting');
+      const waiterName = myTurn?.activePlayerName || 'colega';
+      el.turnStatusBanner.textContent = `Aguardando ${waiterName} (${teamLabel}) responder... Sua vez vem em seguida.`;
+      state.lastActiveTurnPlayerId = myTurn?.activePlayerId || null;
+    }
+  } else {
+    el.turnStatusBanner.classList.add('hidden');
+    state.lastActiveTurnPlayerId = myTurn?.activePlayerId || null;
+    const activeNames = [];
+    for (const k of ['A', 'B']) {
+      const t = room.teamTurns?.[k];
+      if (t && !t.finished && t.activePlayerName) {
+        activeNames.push(`${t.activePlayerName} (Time ${k})`);
+      }
+    }
+    if (activeNames.length > 0) {
+      el.waitingOthersBar.textContent = `Vez atual: ${activeNames.join(' · ')}`;
+      el.waitingOthersBar.classList.remove('hidden');
+    } else {
+      el.waitingOthersBar.textContent = 'Todos responderam! Revelando resultado...';
+      el.waitingOthersBar.classList.remove('hidden');
+    }
+  }
+}
+
 function renderGuestSummary(room) {
   const s = room.settings;
   const modeLabel =
     s.mode === 'character'
       ? 'Personagens'
-      : s.mode === 'opening'
+      : s.mode === 'dle'
+        ? `Modo DLE (${s.dleTheme === 'all' ? 'Todos aleatório' : s.dleTheme})`
+        : s.mode === 'opening'
         ? s.openingFormat === 'video'
           ? 'Openings (Vídeo + Áudio · 30s)'
           : 'Openings (Apenas Áudio · 30s)'
@@ -2871,18 +3497,24 @@ function renderGuestSummary(room) {
           ? 'Séries'
           : s.mode === 'movie'
             ? 'Filmes'
-            : 'Frames de Anime';
+            : 'Animes';
 
   const scoringLabel =
     s.scoringMode === 'speed'
       ? 'Velocidade (Gartic · 10/8/6/5/4 pts)'
       : 'Tentativa Única (1 chute · +1 pt pro 1º)';
+  const teamLabel =
+    s.teamMode === '2v2'
+      ? '2v2 (Revezamento)'
+      : s.teamMode === '3v3'
+        ? '3v3 (Revezamento)'
+        : 'Todos contra Todos';
   const timerLabel = s.roundTimeSec > 0 ? `${s.roundTimeSec}s por rodada` : 'Sem limite';
   const yearLabel = s.minYear > 0 ? `A partir de ${s.minYear}` : 'Qualquer ano';
   const genresArr = getRoomGenres(s);
   const genresLabel =
     genresArr.length > 0 ? genresArr.map(getGenreLabel).join(', ') : 'Todos os gêneros';
-  const itemNoun = getItemNoun(s.mode);
+  const itemNoun = getItemNoun(s.mode, room.filteredCount);
   const charAnimes =
     s.mode === 'character' && Array.isArray(s.characterAnimes) ? s.characterAnimes : [];
 
@@ -2893,7 +3525,8 @@ function renderGuestSummary(room) {
 
   el.guestSummaryGrid.innerHTML = `
     <div class="summary-cell"><dt>Modo</dt><dd>${escapeHtml(modeLabel)}</dd></div>
-    <div class="summary-cell"><dt>Rodadas</dt><dd>${s.rounds} rodadas</dd></div>
+    <div class="summary-cell"><dt>Formato</dt><dd>${escapeHtml(teamLabel)}</dd></div>
+    <div class="summary-cell"><dt>Rodadas</dt><dd>${formatRoundsCount(s.rounds)}</dd></div>
     <div class="summary-cell"><dt>Pontuação</dt><dd>${escapeHtml(scoringLabel)}</dd></div>
     <div class="summary-cell"><dt>Tempo por rodada</dt><dd>${escapeHtml(timerLabel)}</dd></div>
     <div class="summary-cell"><dt>Popularidade</dt><dd>${escapeHtml(getPopularityLabel(s.popularityTier))}</dd></div>
@@ -2916,12 +3549,15 @@ socket.on('room:state', (room) => {
   }
 
   state.roundTimeSec = Number(room.settings.roundTimeSec) || 0;
+  state.dleTheme = room.settings.dleTheme || 'all';
+  syncDleThemeUI(room.dleThemes);
   state.selectedGenres = getRoomGenres(room.settings);
   state.selectedCharAnimes = Array.isArray(room.settings.characterAnimes)
     ? [...room.settings.characterAnimes]
     : [];
 
   updateScoringModeUI(room.settings.scoringMode || 'classic');
+  updateTeamModeUI(room.settings.teamMode || 'ffa');
   updateModeUI(room.settings.mode || 'anime', room.settings.openingFormat || 'audio');
 
   el.topbarRoomCode.textContent = `SALA ${room.code}`;
@@ -3005,7 +3641,7 @@ socket.on('room:state', (room) => {
 
   // Live filtered count badge
   const count = Number(room.filteredCount) || 0;
-  const itemNoun = getItemNoun(room.settings.mode);
+  const itemNoun = getItemNoun(room.settings.mode, count);
   el.filterCountBadge.classList.remove('warn', 'empty');
   if (count === 0) {
     el.filterCountBadge.classList.add('empty');
@@ -3013,7 +3649,7 @@ socket.on('room:state', (room) => {
       'Nenhum item encontrado com estes filtros — limpe ou ajuste o gênero/ano.';
   } else if (count < room.settings.rounds) {
     el.filterCountBadge.classList.add('warn');
-    el.filterCountBadge.textContent = `${count} ${itemNoun} disponíveis (as rodadas serão ajustadas para ${count}).`;
+    el.filterCountBadge.textContent = `${count} ${itemNoun} disponíveis (as rodadas serão ajustadas para ${count} nesta partida).`;
   } else {
     el.filterCountBadge.textContent = `${count} ${itemNoun} disponíveis para sorteio (busca usa lista completa).`;
   }
@@ -3066,7 +3702,10 @@ socket.on('room:state', (room) => {
   el.btnStartGame.disabled = count === 0 || state.isStartingGame;
 
   renderPlayersList(el.lobbyPlayers, room.players, 'lobby');
+  renderLobbyTeams(room);
+  renderGameTeamScoreboard(room);
   renderPlayersList(el.gameLeaderboard, room.players, 'game');
+  syncTeamTurnUI(room);
 
   if (el.revealCurtain && room.status !== 'revealing') {
     el.revealCurtain.classList.add('hidden');
@@ -3113,7 +3752,9 @@ socket.on('room:state', (room) => {
       setFrameLoadingState(false, 'Preparando próxima rodada...');
     }
     el.revealBox.classList.add('hidden');
-    el.guessBox.classList.remove('hidden');
+    if (el.dleStage) el.dleStage.classList.add('hidden');
+    if (el.frameCard) el.frameCard.classList.toggle('hidden', room.settings.mode === 'dle');
+    el.guessBox.classList.add('hidden');
     el.guessInputContainer.classList.add('hidden');
     el.guessHint.classList.add('hidden');
     el.guessFeedback.classList.add('hidden');
@@ -3129,7 +3770,8 @@ socket.on('room:state', (room) => {
     stopFinishCountdown();
     showView('game');
     if (room.status === 'playing') {
-      if (state.roundTimeSec > 0 && room.remainingMs > 0 && !state.roundTimerInterval) {
+      const isTeam = (room.teamMode || room.settings?.teamMode || 'ffa') !== 'ffa';
+      if (!isTeam && state.roundTimeSec > 0 && room.remainingMs > 0 && !state.roundTimerInterval) {
         startRoundTimer(room.remainingMs);
       }
     } else if (room.status === 'reveal') {
@@ -3145,6 +3787,7 @@ socket.on('room:state', (room) => {
     clearRetryFeedbackTimer();
     showView('finished');
     el.finishHostSkipWrap.classList.toggle('hidden', !host);
+    if (el.finishGuestHint) el.finishGuestHint.classList.toggle('hidden', host);
     if (el.finishedLiveStatus && !el.finishedLiveStatus.textContent) {
       updateFinishedLiveStatus(room.players || []);
     }
@@ -3190,12 +3833,15 @@ socket.on('game:catalog', (payload) => {
 
 socket.on('round:start', (round) => {
   clearSubmitGuessGuard();
+  clearClassicGuessTimer();
   if (el.revealLiveStatus) el.revealLiveStatus.textContent = '';
   const alreadyResponded = Boolean(round.alreadyResponded);
   state.hasRespondedThisRound = alreadyResponded;
   state.mySpeedSolved = false;
   state.hasRetryFeedback = false;
   state.lastAutoHighlightAt = 0;
+  state.lastActiveTurnPlayerId = null;
+  state.lastTurnEndsAt = null;
   state.startOffsetSec = Number(round.startOffsetSec) || 0;
   resetSkipConfirm();
   closeAutocomplete();
@@ -3203,6 +3849,28 @@ socket.on('round:start', (round) => {
 
   if (round.scoringMode) updateScoringModeUI(round.scoringMode);
   if (round.mode) updateModeUI(round.mode, round.openingFormat);
+
+  const isDleRound = round.mode === 'dle';
+  if (el.dleStage) el.dleStage.classList.toggle('hidden', !isDleRound);
+  if (el.frameCard) el.frameCard.classList.toggle('hidden', isDleRound);
+  if (el.dleRevealAttrs) {
+    el.dleRevealAttrs.classList.add('hidden');
+    el.dleRevealAttrs.innerHTML = '';
+  }
+  if (isDleRound) {
+    state.dleRoundTheme = round.dleTheme || '';
+    state.dleRoundThemeLabel = round.dleThemeLabel || '';
+    state.dleColumns = Array.isArray(round.dleColumns) ? round.dleColumns : [];
+    state.dleGuessedIds = new Set();
+    state.dleRows = [];
+    if (el.dleThemeBadge) {
+      el.dleThemeBadge.textContent = `TEMA · ${state.dleRoundThemeLabel || 'DLE'}`;
+    }
+    renderDleHeaders(state.dleColumns);
+    renderDleBoard();
+    el.openingControls.classList.add('hidden');
+    stopOpeningMedia();
+  }
 
   if (views.game) views.game.classList.remove('in-reveal');
   if (el.revealCurtain) el.revealCurtain.classList.add('hidden');
@@ -3236,13 +3904,15 @@ socket.on('round:start', (round) => {
       : typeof round.endsAt === 'number'
         ? round.endsAt - Date.now()
         : 0;
-  if (round.roundTimeSec > 0 && remainingMs > 0) {
+  if (round.roundTimeSec > 0 && remainingMs > 0 && (!round.teamMode || round.teamMode === 'ffa')) {
     startRoundTimer(remainingMs);
-  } else {
+  } else if (!round.teamMode || round.teamMode === 'ffa') {
     stopRoundTimer();
   }
 
-  if (round.mode === 'opening') {
+  if (round.mode === 'dle') {
+    // DLE board already rendered above
+  } else if (round.mode === 'opening') {
     startOpeningPlayback(
       round.mediaUrl,
       round.openingFormat,
@@ -3254,13 +3924,66 @@ socket.on('round:start', (round) => {
     renderProtectedFrame(round.frameUrl);
   }
 
-  if (!alreadyResponded && isDesktopFinePointer()) {
+  if (round.teamMode && round.teamMode !== 'ffa') {
+    syncTeamTurnUI({
+      ...(state.room || {}),
+      status: 'playing',
+      teamMode: round.teamMode,
+      teamTurns: round.teamTurns,
+      settings: { ...(state.room?.settings || {}), roundTimeSec: round.roundTimeSec }
+    });
+  } else if (!alreadyResponded && isDesktopFinePointer()) {
     setTimeout(() => el.inputGuess.focus(), 50);
+  }
+});
+
+socket.on('dle:history', (payload = {}) => {
+  state.dleRoundTheme = payload.dleTheme || state.dleRoundTheme;
+  state.dleRoundThemeLabel = payload.dleThemeLabel || state.dleRoundThemeLabel;
+  state.dleColumns = Array.isArray(payload.dleColumns) ? payload.dleColumns : state.dleColumns;
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  state.dleRows = rows;
+  state.dleGuessedIds = new Set(rows.map((r) => r?.character?.id).filter(Boolean));
+  if (el.dleThemeBadge) {
+    el.dleThemeBadge.textContent = `TEMA · ${state.dleRoundThemeLabel || 'DLE'}`;
+  }
+  renderDleHeaders(state.dleColumns);
+  renderDleBoard();
+});
+
+socket.on('dle:guessResult', (res = {}) => {
+  clearSubmitGuessGuard();
+  clearClassicGuessTimer();
+  if (res.duplicate) {
+    showToast(res.message || 'Você já chutou esse personagem.');
+    el.inputGuess.focus();
+    return;
+  }
+  if (res.row) {
+    state.dleRows.unshift(res.row);
+    if (res.row.character?.id) state.dleGuessedIds.add(res.row.character.id);
+    renderDleBoard();
+  }
+  if (res.isCorrect) {
+    state.mySpeedSolved = true;
+    state.hasRespondedThisRound = true;
+    closeAutocomplete();
+    lockRoundInputs(true);
+    el.guessInputContainer.classList.add('hidden');
+    el.guessHint.classList.add('hidden');
+    el.guessFeedback.classList.remove('hidden', 'wrong', 'skipped', 'locked', 'correct-late');
+    el.guessFeedback.classList.add('correct-first');
+    el.guessFeedback.textContent =
+      res.message || 'Você acertou! Aguardando o fim da rodada para revelar os pontos...';
+  } else {
+    el.inputGuess.value = '';
+    el.inputGuess.focus();
   }
 });
 
 socket.on('guess:result', (res) => {
   clearSubmitGuessGuard();
+  clearClassicGuessTimer();
   clearRetryFeedbackTimer();
 
   // Speed mode wrong guess: DO NOT lock inputs; let player retry immediately
@@ -3305,7 +4028,7 @@ socket.on('guess:result', (res) => {
   } else if (res.status === 'correct') {
     el.guessFeedback.classList.add('correct-late');
     el.guessFeedback.textContent = res.message || '';
-  } else if (res.status === 'skipped') {
+  } else if (res.status === 'skipped' || res.status === 'timeout') {
     el.guessFeedback.classList.add('skipped');
     el.guessFeedback.textContent = res.message || '';
   } else {
@@ -3327,6 +4050,7 @@ socket.on('guess:result', (res) => {
 
 socket.on('round:revealing', (data = {}) => {
   clearSubmitGuessGuard();
+  clearClassicGuessTimer();
   if (views.game) views.game.classList.remove('in-reveal');
   state.hasRetryFeedback = false;
   stopRoundTimer();
@@ -3339,6 +4063,7 @@ socket.on('round:revealing', (data = {}) => {
   if (data.posterImage) {
     const pre = new Image();
     pre.decoding = 'async';
+    pre.fetchPriority = 'high';
     pre.src = data.posterImage;
   }
   if (el.overtimeBadge) el.overtimeBadge.classList.toggle('hidden', !Boolean(data.isOvertime));
@@ -3351,6 +4076,7 @@ socket.on('round:revealing', (data = {}) => {
 
 socket.on('round:reveal', (data) => {
   clearSubmitGuessGuard();
+  clearClassicGuessTimer();
   if (el.revealLiveStatus) el.revealLiveStatus.textContent = '';
   if (views.game) views.game.classList.add('in-reveal');
   state.revealOpenedAt = Date.now();
@@ -3405,7 +4131,19 @@ socket.on('round:reveal', (data) => {
   const isDuplicateEng = !eng || normalize(eng) === normalize(data.anime.canonicalTitle);
 
   let posterAlt = `Poster de ${data.anime.canonicalTitle}`;
-  if (data.mode === 'character') {
+  if (data.mode === 'dle') {
+    const themeLabel = data.dleThemeLabel || '';
+    el.revealEnglish.textContent = themeLabel ? `Tema: ${themeLabel}` : '';
+    el.revealEnglish.classList.toggle('hidden', !themeLabel);
+    const myWinObj = (data.winners || []).find((w) => w.playerId === state.myId);
+    el.revealEpisode.textContent = myWinObj?.attempts
+      ? `Resolvido em ${myWinObj.attempts} ${myWinObj.attempts === 1 ? 'tentativa' : 'tentativas'}`
+      : '';
+    posterAlt = `Retrato de ${data.anime.canonicalTitle}`;
+    if (data.dleTarget?.image && !data.anime.posterImage) {
+      data.anime.posterImage = data.dleTarget.image;
+    }
+  } else if (data.mode === 'character') {
     const animeName = data.sourceAnime || data.anime.englishTitle || '';
     el.revealEnglish.textContent = animeName ? `Anime: ${animeName}` : '';
     el.revealEnglish.classList.toggle('hidden', !animeName);
@@ -3442,6 +4180,7 @@ socket.on('round:reveal', (data) => {
     const epTitle = data.episodeTitle ? ` — ${data.episodeTitle}` : '';
     el.revealEpisode.textContent = `${seasonPrefix}Episódio ${data.episodeNumber}${epTitle}`;
   }
+  el.revealEpisode.title = el.revealEpisode.textContent || '';
 
   // Personal verdict banner
   if (el.revealVerdictBanner) {
@@ -3458,28 +4197,42 @@ socket.on('round:reveal', (data) => {
     const mySkip = (data.skips || []).find((s) => s.playerId === state.myId);
     const myTimeout = (data.timeouts || []).find((t) => t.playerId === state.myId);
 
+    const setVerdictBanner = (cls, iconSvg, text) => {
+      el.revealVerdictBanner.classList.add(cls);
+      el.revealVerdictBanner.innerHTML = `${iconSvg}<span>${escapeHtml(text)}</span>`;
+    };
+    const icoCheck =
+      '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    const icoX =
+      '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    const icoSkip =
+      '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>';
+    const icoClock =
+      '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+
     if (myWin) {
       const secs = (myWin.timeMs / 1000).toFixed(1);
       const pts = Number(myWin.points) || 0;
       if (myWin.isFirst) {
-        el.revealVerdictBanner.classList.add('verdict-first');
-        el.revealVerdictBanner.textContent = `Você acertou em #1! +${formatPoints(pts)} (${secs}s)`;
+        setVerdictBanner('verdict-first', icoCheck, `Você acertou em #1! +${formatPoints(pts)} (${secs}s)`);
       } else if (pts > 0) {
-        el.revealVerdictBanner.classList.add('verdict-correct');
-        el.revealVerdictBanner.textContent = `Você acertou! +${formatPoints(pts)} (${secs}s)`;
+        setVerdictBanner('verdict-correct', icoCheck, `Você acertou! +${formatPoints(pts)} (${secs}s)`);
       } else {
-        el.revealVerdictBanner.classList.add('verdict-correct');
-        el.revealVerdictBanner.textContent = `Você acertou (${secs}s) — outro jogador foi mais rápido`;
+        setVerdictBanner(
+          'verdict-correct',
+          icoCheck,
+          `Você acertou (${secs}s) — outro jogador foi mais rápido`
+        );
       }
-    } else if (myWrong) {
-      el.revealVerdictBanner.classList.add('verdict-wrong');
-      el.revealVerdictBanner.textContent = `Não era esse — você chutou "${myWrong.guessText}"`;
     } else if (mySkip) {
-      el.revealVerdictBanner.classList.add('verdict-skipped');
-      el.revealVerdictBanner.textContent = 'Você pulou esta rodada';
+      const skipMsg = mySkip.priorGuessText
+        ? `Você pulou após tentar "${mySkip.priorGuessText}"`
+        : 'Você pulou esta rodada';
+      setVerdictBanner('verdict-skipped', icoSkip, skipMsg);
+    } else if (myWrong) {
+      setVerdictBanner('verdict-wrong', icoX, `Não era esse — você chutou "${myWrong.guessText}"`);
     } else if (myTimeout) {
-      el.revealVerdictBanner.classList.add('verdict-timeout');
-      el.revealVerdictBanner.textContent = 'Tempo esgotado nesta rodada';
+      setVerdictBanner('verdict-timeout', icoClock, 'Tempo esgotado nesta rodada');
     } else {
       el.revealVerdictBanner.classList.add('hidden');
       el.revealVerdictBanner.textContent = '';
@@ -3488,8 +4241,10 @@ socket.on('round:reveal', (data) => {
 
   el.revealPosterSlot.innerHTML = '';
   el.openingRevealStage.innerHTML = '';
+  el.openingRevealStage.classList.remove('video-hint-only');
   const showPosterOnStage =
     data.mode === 'opening' && data.openingFormat === 'audio' && Boolean(data.anime.posterImage);
+  const showVideoHintOnStage = data.mode === 'opening' && data.openingFormat === 'video';
 
   if (showPosterOnStage) {
     const stageImg = document.createElement('img');
@@ -3499,8 +4254,7 @@ socket.on('round:reveal', (data) => {
     stageImg.draggable = false;
     const hint = document.createElement('span');
     hint.className = 'opening-reveal-hint';
-    hint.setAttribute('aria-hidden', 'true');
-    hint.textContent = 'Clique no palco para tocar/pausar';
+    hint.textContent = 'Toque/clique para pausar';
     const showStagePoster = () => {
       if (!stageImg.isConnected) return;
       el.openingRevealStage.classList.remove('hidden');
@@ -3524,7 +4278,16 @@ socket.on('round:reveal', (data) => {
       el.openingAudioStage.classList.remove('hidden');
     }
   } else {
-    el.openingRevealStage.classList.add('hidden');
+    if (showVideoHintOnStage) {
+      const vHint = document.createElement('span');
+      vHint.className = 'opening-reveal-hint';
+      vHint.textContent = 'Toque/clique para pausar';
+      el.openingRevealStage.appendChild(vHint);
+      el.openingRevealStage.classList.add('video-hint-only');
+      el.openingRevealStage.classList.remove('hidden');
+    } else {
+      el.openingRevealStage.classList.add('hidden');
+    }
     if (data.anime.posterImage) {
       const posterImg = document.createElement('img');
       posterImg.className = 'reveal-poster';
@@ -3570,42 +4333,63 @@ socket.on('round:reveal', (data) => {
   const chips = [];
   let chipIdx = 0;
   const nextDelay = () => `${Math.min(chipIdx++ * 45, 225)}ms`;
+  const teamSuffix = (t) => (t === 'A' || t === 'B' ? ` [Time ${t}]` : '');
 
   for (const w of data.winners || []) {
     const secs = (w.timeMs / 1000).toFixed(1);
     const pts = Number(w.points) || 0;
+    const tLabel = teamSuffix(w.team);
     if (w.isFirst) {
       chips.push(
-        `<li class="result-chip first" style="--chip-delay:${nextDelay()}">#1 ${escapeHtml(w.playerName)} · +${formatPoints(pts)} (${secs}s)</li>`
+        `<li class="result-chip first" style="--chip-delay:${nextDelay()}">#1 ${escapeHtml(w.playerName + tLabel)} · +${formatPoints(pts)} (${secs}s)</li>`
       );
     } else if (pts > 0) {
       chips.push(
-        `<li class="result-chip correct-late" style="--chip-delay:${nextDelay()}">${escapeHtml(w.playerName)} · +${formatPoints(pts)} (${secs}s)</li>`
+        `<li class="result-chip correct-late" style="--chip-delay:${nextDelay()}">${escapeHtml(w.playerName + tLabel)} · +${formatPoints(pts)} (${secs}s)</li>`
       );
     } else {
       chips.push(
-        `<li class="result-chip correct-late" style="--chip-delay:${nextDelay()}">${escapeHtml(w.playerName)} acertou (${secs}s · sem ponto)</li>`
+        `<li class="result-chip correct-late" style="--chip-delay:${nextDelay()}">${escapeHtml(w.playerName + tLabel)} acertou (${secs}s · sem ponto)</li>`
       );
     }
   }
 
   for (const wrong of data.wrongGuesses || []) {
     const timeoutSuffix = wrong.timedOut ? ' · tempo esgotado' : '';
+    const tLabel = teamSuffix(wrong.team);
     chips.push(
-      `<li class="result-chip wrong" style="--chip-delay:${nextDelay()}">${escapeHtml(wrong.playerName)} chutou "${escapeHtml(wrong.guessText)}"${timeoutSuffix}</li>`
+      `<li class="result-chip wrong" style="--chip-delay:${nextDelay()}">${escapeHtml(wrong.playerName + tLabel)} chutou "${escapeHtml(wrong.guessText)}"${timeoutSuffix}</li>`
     );
   }
 
   for (const s of data.skips || []) {
-    chips.push(
-      `<li class="result-chip skipped" style="--chip-delay:${nextDelay()}">${escapeHtml(s.playerName)} pulou</li>`
-    );
+    const tLabel = teamSuffix(s.team);
+    const skipLabel = s.priorGuessText
+      ? `${escapeHtml(s.playerName + tLabel)} pulou (tentou "${escapeHtml(s.priorGuessText)}")`
+      : `${escapeHtml(s.playerName + tLabel)} pulou`;
+    chips.push(`<li class="result-chip skipped" style="--chip-delay:${nextDelay()}">${skipLabel}</li>`);
   }
 
   for (const t of data.timeouts || []) {
+    const tLabel = teamSuffix(t.team);
     chips.push(
-      `<li class="result-chip skipped" style="--chip-delay:${nextDelay()}">${escapeHtml(t.playerName)} (tempo esgotado)</li>`
+      `<li class="result-chip skipped" style="--chip-delay:${nextDelay()}">${escapeHtml(t.playerName + tLabel)} (tempo esgotado)</li>`
     );
+  }
+
+  if (el.dleRevealAttrs) {
+    if (data.mode === 'dle' && data.dleTarget && Array.isArray(data.dleTarget.cells)) {
+      el.dleRevealAttrs.innerHTML = data.dleTarget.cells
+        .map(
+          (c) =>
+            `<span class="dle-reveal-chip"><strong>${escapeHtml(c.label)}:</strong>${escapeHtml(c.display)}</span>`
+        )
+        .join('');
+      el.dleRevealAttrs.classList.remove('hidden');
+    } else {
+      el.dleRevealAttrs.classList.add('hidden');
+      el.dleRevealAttrs.innerHTML = '';
+    }
   }
 
   el.revealWinnersList.innerHTML =
@@ -3628,40 +4412,66 @@ socket.on('game:finished', (data) => {
   clearRetryFeedbackTimer();
 
   const ranking = data.ranking || [];
-  const top3 = ranking.slice(0, 3);
-  const ordered = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3;
-  const slots = top3.length === 3 ? [2, 1, 3] : top3.map((_, i) => i + 1);
+  const isTeamFinished =
+    data.teamMode && data.teamMode !== 'ffa' && Array.isArray(data.teamRanking) && data.teamRanking.length > 0;
 
-  el.podium.innerHTML = ordered
-    .map((p, idx) => {
-      const slot = slots[idx];
-      const rankLabel = `#${p.rank || slot}`;
-      const avgHtml =
-        typeof p.avgTimeMs === 'number' && Number.isFinite(p.avgTimeMs) && p.avgTimeMs >= 0
-          ? `<div class="podium-avg-time">média ${(p.avgTimeMs / 1000).toFixed(1)}s</div>`
-          : '';
-      return `
-        <div class="podium-slot place-${slot}">
-          <div class="podium-rank-badge">${rankLabel}</div>
-          <div class="podium-name">${escapeHtml(p.name)}</div>
-          <div class="podium-score">${formatPoints(p.score)}</div>
-          ${avgHtml}
-        </div>
-      `;
-    })
-    .join('');
-
-  const rest = ranking.slice(3);
-  el.finalRanking.classList.toggle('hidden', rest.length === 0);
-  if (rest.length > 0) {
-    renderPlayersList(el.finalRanking, rest, 'final');
+  if (isTeamFinished) {
+    el.podium.classList.remove('podium-three');
+    el.podium.innerHTML = data.teamRanking
+      .map((t, idx) => {
+        const slot = idx + 1;
+        const cls = t.id === 'A' ? 'team-a' : 'team-b';
+        const membersNames = (t.members || []).map((m) => m.name).join(', ');
+        return `
+          <div class="podium-slot team-podium-card ${cls} place-${slot}">
+            <div class="podium-rank-badge">#${t.rank || slot}</div>
+            <div class="podium-name">${escapeHtml(t.name)}</div>
+            <div class="podium-score">${formatPoints(t.score)}</div>
+            ${membersNames ? `<div class="team-podium-members">${escapeHtml(membersNames)}</div>` : ''}
+          </div>
+        `;
+      })
+      .join('');
+    el.finalRanking.classList.toggle('hidden', ranking.length === 0);
+    if (ranking.length > 0) renderPlayersList(el.finalRanking, ranking, 'final');
+    updateFinishedLiveStatus(data.teamRanking);
   } else {
-    el.finalRanking.innerHTML = '';
+    const top3 = ranking.slice(0, 3);
+    el.podium.classList.toggle('podium-three', top3.length === 3);
+
+    el.podium.innerHTML = top3
+      .map((p, idx) => {
+        const slot = idx + 1;
+        const rankLabel = `#${p.rank || slot}`;
+        const avgHtml =
+          typeof p.avgTimeMs === 'number' && Number.isFinite(p.avgTimeMs) && p.avgTimeMs >= 0
+            ? `<div class="podium-avg-time">média ${(p.avgTimeMs / 1000).toFixed(1)}s</div>`
+            : '';
+        return `
+          <div class="podium-slot place-${slot}">
+            <div class="podium-rank-badge">${rankLabel}</div>
+            <div class="podium-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</div>
+            <div class="podium-score">${formatPoints(p.score)}</div>
+            ${avgHtml}
+          </div>
+        `;
+      })
+      .join('');
+
+    const rest = ranking.slice(3);
+    el.finalRanking.classList.toggle('hidden', rest.length === 0);
+    if (rest.length > 0) {
+      renderPlayersList(el.finalRanking, rest, 'final');
+    } else {
+      el.finalRanking.innerHTML = '';
+    }
+
+    updateFinishedLiveStatus(ranking);
   }
 
-  updateFinishedLiveStatus(ranking);
-
-  el.finishHostSkipWrap.classList.toggle('hidden', !isHost());
+  const hostNow = isHost();
+  el.finishHostSkipWrap.classList.toggle('hidden', !hostNow);
+  if (el.finishGuestHint) el.finishGuestHint.classList.toggle('hidden', hostNow);
   startFinishCountdown(data.returnToLobbyInMs || 15000, 15000);
 });
 
