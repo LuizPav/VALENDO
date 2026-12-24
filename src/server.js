@@ -14,6 +14,7 @@ const TmdbMediaService = require('./tmdb-media');
 const anilist = require('./anilist');
 const anilistMeta = require('./anilist-meta');
 const openings = require('./openings');
+const dle = require('./dle');
 const GameManager = require('./game');
 const { normalizeFilters } = require('./filters');
 
@@ -42,7 +43,8 @@ const game = new GameManager(
   anilist,
   openings,
   seriesProvider,
-  movieProvider
+  movieProvider,
+  dle
 );
 
 app.use(express.json());
@@ -65,6 +67,9 @@ app.get('/api/status', (_req, res) => {
     seriesCount: seriesProvider?.catalog?.length || 0,
     moviesReady: Boolean(movieProvider?.isReady),
     moviesCount: movieProvider?.catalog?.length || 0,
+    dleReady: Boolean(dle.isReady),
+    dleLoading: Boolean(dle.isLoadingMore),
+    dleThemes: dle.getThemesStatus(),
     activeRooms: game.rooms.size,
     lastError: activeAnimeProvider.lastError
   });
@@ -90,6 +95,14 @@ app.post('/api/character-animes/ensure', async (req, res) => {
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
+});
+
+app.get('/api/dle/themes', (_req, res) => {
+  res.json({
+    ready: Boolean(dle.isReady),
+    loading: Boolean(dle.isLoadingMore),
+    themes: dle.getThemesStatus()
+  });
 });
 
 app.get('/api/room/:code', (req, res) => {
@@ -375,6 +388,16 @@ io.on('connection', (socket) => {
     cb?.(result);
   });
 
+  socket.on('room:setTeam', (payload, cb) => {
+    const result = game.setPlayerTeam(socket, payload?.team);
+    cb?.(result);
+  });
+
+  socket.on('room:balanceTeams', (_payload, cb) => {
+    const result = game.balanceTeams(socket);
+    cb?.(result);
+  });
+
   socket.on('room:kick', (payload, cb) => {
     try {
       const result = game.kickPlayer(socket, payload?.targetPlayerId);
@@ -397,8 +420,9 @@ io.on('connection', (socket) => {
     game.startGame(socket);
   });
 
-  socket.on('game:guess', (payload) => {
-    game.submitGuess(socket, payload);
+  socket.on('game:guess', (payload, cb) => {
+    const ok = Boolean(game.submitGuess(socket, payload));
+    if (typeof cb === 'function') cb({ ok });
   });
 
   socket.on('game:skip', () => {
@@ -492,14 +516,16 @@ async function bootstrap() {
       console.log('📺 Modos Séries & Filmes: TMDb API habilitada');
     }
     console.log('🧙 Modo Personagens: AniList GraphQL API');
-    console.log('🎵 Modo Openings: AnisongDB (Áudio MP3 / Vídeo WebM — máx. 30s)\n');
+    console.log('🎵 Modo Openings: AnisongDB (Áudio MP3 / Vídeo WebM — máx. 30s)');
+    console.log('🧩 Modo DLE: One Piece, Naruto, Pokémon, Dragon Ball, AoT, Demon Slayer, MHA, Black Clover & Geral\n');
   });
 
   await Promise.all([
     initAnimeProvider(),
     initSeriesProvider(),
     initMovieProvider(),
-    initCharacterProvider(true)
+    initCharacterProvider(true),
+    dle.init(true)
   ]);
 
   await initAnimeMeta();
