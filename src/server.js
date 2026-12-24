@@ -10,6 +10,7 @@ loadEnv();
 
 const kitsu = require('./kitsu');
 const TmdbService = require('./tmdb');
+const TmdbMediaService = require('./tmdb-media');
 const anilist = require('./anilist');
 const anilistMeta = require('./anilist-meta');
 const openings = require('./openings');
@@ -20,6 +21,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const TMDB_API_KEY = (process.env.TMDB_API_KEY || '').trim();
 
 let activeAnimeProvider = TMDB_API_KEY ? new TmdbService(TMDB_API_KEY) : kitsu;
+const seriesProvider = TMDB_API_KEY ? new TmdbMediaService(TMDB_API_KEY, 'series') : null;
+const movieProvider = TMDB_API_KEY ? new TmdbMediaService(TMDB_API_KEY, 'movie') : null;
 
 const app = express();
 const server = http.createServer(app);
@@ -33,7 +36,14 @@ process.on('unhandledRejection', (err) => {
   console.warn('[Server] Unhandled rejection:', err?.message || err);
 });
 
-const game = new GameManager(io, activeAnimeProvider, anilist, openings);
+const game = new GameManager(
+  io,
+  activeAnimeProvider,
+  anilist,
+  openings,
+  seriesProvider,
+  movieProvider
+);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -50,9 +60,36 @@ app.get('/api/status', (_req, res) => {
     charactersReady: anilist.isReady,
     characterCount: anilist.catalog.length,
     charactersLoadingMore: anilist.isLoadingMore,
+    charactersError: anilist.lastError || null,
+    seriesReady: Boolean(seriesProvider?.isReady),
+    seriesCount: seriesProvider?.catalog?.length || 0,
+    moviesReady: Boolean(movieProvider?.isReady),
+    moviesCount: movieProvider?.catalog?.length || 0,
     activeRooms: game.rooms.size,
     lastError: activeAnimeProvider.lastError
   });
+});
+
+app.get('/api/character-animes', (_req, res) => {
+  const animes =
+    typeof anilist.getAvailableAnimes === 'function' ? anilist.getAvailableAnimes() : [];
+  res.json({
+    count: animes.length,
+    animes
+  });
+});
+
+app.post('/api/character-animes/ensure', async (req, res) => {
+  try {
+    const animes = Array.isArray(req.body?.animes) ? req.body.animes : [];
+    const result =
+      typeof anilist.ensureAnimesLoaded === 'function'
+        ? await anilist.ensureAnimesLoaded(animes)
+        : { loaded: [], missing: animes };
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 app.get('/api/room/:code', (req, res) => {
@@ -83,11 +120,25 @@ app.get('/api/characters', (req, res) => {
   });
 });
 
+function parseGenresQuery(query) {
+  if (Array.isArray(query?.genres)) {
+    return query.genres.map((g) => String(g).trim()).filter(Boolean);
+  }
+  if (typeof query?.genres === 'string' && query.genres.trim()) {
+    return query.genres
+      .split(',')
+      .map((g) => g.trim())
+      .filter(Boolean);
+  }
+  return undefined;
+}
+
 app.get('/api/random-frame', async (req, res) => {
   try {
+    const genres = parseGenresQuery(req.query);
     const filters = normalizeFilters({
       minYear: req.query.minYear,
-      genre: req.query.genre,
+      ...(genres ? { genres } : { genre: req.query.genre }),
       popularityTier: req.query.popularity || req.query.popularityTier || 'all'
     });
     const round = await activeAnimeProvider.getRandomRound(filters);
@@ -115,9 +166,10 @@ app.get('/api/random-frame', async (req, res) => {
 
 app.get('/api/random-character', async (req, res) => {
   try {
+    const genres = parseGenresQuery(req.query);
     const filters = normalizeFilters({
       minYear: req.query.minYear,
-      genre: req.query.genre,
+      ...(genres ? { genres } : { genre: req.query.genre }),
       popularityTier: req.query.popularity || req.query.popularityTier || 'all'
     });
     const round = await anilist.getRandomRound(filters);
@@ -142,9 +194,10 @@ app.get('/api/random-character', async (req, res) => {
 
 app.get('/api/random-opening', async (req, res) => {
   try {
+    const genres = parseGenresQuery(req.query);
     const filters = normalizeFilters({
       minYear: req.query.minYear,
-      genre: req.query.genre,
+      ...(genres ? { genres } : { genre: req.query.genre }),
       popularityTier: req.query.popularity || req.query.popularityTier || 'all'
     });
     const format = req.query.format === 'video' ? 'video' : 'audio';
@@ -317,8 +370,18 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('room:updateName', (payload) => {
-    game.updatePlayerName(socket, payload?.playerName);
+  socket.on('room:updateName', (payload, cb) => {
+    const result = game.updatePlayerName(socket, payload?.playerName);
+    cb?.(result);
+  });
+
+  socket.on('room:kick', (payload, cb) => {
+    try {
+      const result = game.kickPlayer(socket, payload?.targetPlayerId);
+      cb?.(result);
+    } catch (err) {
+      cb?.({ ok: false, error: err.message });
+    }
   });
 
   socket.on('room:leave', (_payload, cb) => {
@@ -380,12 +443,32 @@ async function initAnimeProvider() {
   }
 }
 
-async function initCharacterProvider() {
+async function initCharacterProvider(deferBackground = false) {
   try {
-    await anilist.init();
+    await anilist.init(deferBackground);
     console.log(`[Server] AniList pronto com ${anilist.catalog.length} personagens carregados.`);
   } catch (err) {
     console.error('[Server] Falha ao inicializar AniList:', err.message);
+  }
+}
+
+async function initSeriesProvider() {
+  if (!seriesProvider) return;
+  try {
+    await seriesProvider.init();
+    console.log(`[Server] TMDb Séries pronto com ${seriesProvider.catalog.length} séries carregadas.`);
+  } catch (err) {
+    console.error('[Server] Falha ao inicializar TMDb Séries:', err.message);
+  }
+}
+
+async function initMovieProvider() {
+  if (!movieProvider) return;
+  try {
+    await movieProvider.init();
+    console.log(`[Server] TMDb Filmes pronto com ${movieProvider.catalog.length} filmes carregados.`);
+  } catch (err) {
+    console.error('[Server] Falha ao inicializar TMDb Filmes:', err.message);
   }
 }
 
@@ -399,17 +482,27 @@ async function initAnimeMeta() {
 
 async function bootstrap() {
   server.listen(PORT, () => {
-    console.log(`\n🚀 AnimeQuiz rodando em http://localhost:${PORT}`);
+    console.log(`\n🚀 QuizHub rodando em http://localhost:${PORT}`);
     console.log(
       TMDB_API_KEY
         ? '🎬 Modo Animes: TMDb API (.env detectado)'
         : '📺 Modo Animes: Kitsu API (adicione TMDB_API_KEY no .env para usar TMDb)'
     );
+    if (TMDB_API_KEY) {
+      console.log('📺 Modos Séries & Filmes: TMDb API habilitada');
+    }
     console.log('🧙 Modo Personagens: AniList GraphQL API');
     console.log('🎵 Modo Openings: AnisongDB (Áudio MP3 / Vídeo WebM — máx. 30s)\n');
   });
 
-  await Promise.all([initAnimeProvider(), initCharacterProvider(), initAnimeMeta()]);
+  await Promise.all([
+    initAnimeProvider(),
+    initSeriesProvider(),
+    initMovieProvider(),
+    initCharacterProvider(true)
+  ]);
+
+  await initAnimeMeta();
 
   if (typeof activeAnimeProvider.enrichWithAniList === 'function') {
     activeAnimeProvider.enrichWithAniList(anilistMeta);
@@ -417,6 +510,10 @@ async function bootstrap() {
     for (const room of game.rooms.values()) {
       game.broadcastRoomState(room);
     }
+  }
+
+  if (typeof anilist.startBackgroundExpansion === 'function') {
+    anilist.startBackgroundExpansion();
   }
 }
 
