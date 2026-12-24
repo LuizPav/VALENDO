@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AnimeQuiz — Quiz Multiplayer de Animes</title>
+  <title>QuizHub — Quiz Multiplayer de Animes, Séries e Filmes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -15,20 +15,27 @@
       <div class="brand">
         <span class="on-air-badge" aria-hidden="true"><span class="on-air-dot"></span>NO AR</span>
         <div class="brand-lockup">
-          <h1>AnimeQuiz</h1>
-          <span class="brand-tagline">Frames · Personagens · Openings</span>
+          <h1>QuizHub</h1>
+          <span class="brand-tagline">Animes · Personagens · Openings · Séries · Filmes</span>
         </div>
       </div>
 
       <div class="topbar-right">
         <span id="catalog-pill" class="status-pill hidden" role="status" aria-live="polite">Carregando catálogo...</span>
         <span id="topbar-room-code" class="room-tag hidden">SALA ----</span>
-        <button type="button" id="btn-help" class="btn btn-ghost btn-sm" aria-haspopup="dialog">
+        <button type="button" id="btn-help" class="btn btn-ghost btn-sm" aria-haspopup="dialog" aria-label="Como jogar">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-          <span>Como jogar</span>
+          <span class="btn-label-full">Como jogar</span>
+          <span class="btn-label-short" aria-hidden="true">Ajuda</span>
         </button>
-        <button type="button" id="btn-return-lobby" class="btn btn-ghost btn-sm hidden">Voltar ao lobby</button>
-        <button type="button" id="btn-leave-room" class="btn btn-ghost btn-sm hidden">Sair da sala</button>
+        <button type="button" id="btn-return-lobby" class="btn btn-ghost btn-sm hidden" aria-label="Voltar ao lobby">
+          <span class="btn-label-full">Voltar ao lobby</span>
+          <span class="btn-label-short" aria-hidden="true">Lobby</span>
+        </button>
+        <button type="button" id="btn-leave-room" class="btn btn-ghost btn-sm hidden" aria-label="Sair da sala">
+          <span class="btn-label-full">Sair da sala</span>
+          <span class="btn-label-short" aria-hidden="true">Sair</span>
+        </button>
       </div>
     </header>
 
@@ -40,8 +47,8 @@
       <!-- HOME VIEW -->
       <section id="view-home" class="view" aria-labelledby="home-title">
         <div class="hero">
-          <h2 id="home-title">Adivinhe animes por frames, personagens ou openings</h2>
-          <p>Entre sem cadastro com seus amigos, chute em tentativa única e dispute quem reconhece cada cena primeiro.</p>
+          <h2 id="home-title">Adivinhe animes, personagens, openings, séries e filmes</h2>
+          <p>Entre sem cadastro com seus amigos, escolha entre tentativa única ou velocidade e dispute quem reconhece cada cena primeiro.</p>
         </div>
 
         <!-- Standard Home Card (Create or Join) -->
@@ -53,17 +60,18 @@
                 id="input-nickname"
                 type="text"
                 maxlength="20"
-                placeholder="Ex: Gojo, Luffy, Sakura..."
+                placeholder="Ex: Gojo, Walter, Ripley..."
                 autocomplete="nickname"
                 enterkeyhint="done"
               />
+              <span id="nick-hint" class="field-hint">Pressione Enter para ir até Criar Sala</span>
             </div>
           </form>
 
           <div class="home-actions">
             <div class="action-box">
               <h3>Criar nova sala</h3>
-              <p>Escolha entre Frames, Personagens ou Openings, ajuste filtros e mande o link na call.</p>
+              <p>Escolha entre Animes, Personagens, Openings, Séries ou Filmes, ajuste regras e mande o link na call.</p>
               <button type="button" id="btn-create-room" class="btn btn-primary btn-lg">Criar Sala</button>
             </div>
 
@@ -77,7 +85,6 @@
                 <input
                   id="input-room-code"
                   type="text"
-                  maxlength="4"
                   placeholder="ABCD"
                   autocomplete="off"
                   autocapitalize="characters"
@@ -109,7 +116,7 @@
                 id="input-invite-nickname"
                 type="text"
                 maxlength="20"
-                placeholder="Ex: Gojo, Luffy, Sakura..."
+                placeholder="Ex: Gojo, Walter, Ripley..."
                 autocomplete="nickname"
                 enterkeyhint="go"
               />
@@ -154,7 +161,7 @@
 
             <!-- Clipboard fallback copy box (shown only if clipboard API is unavailable) -->
             <div id="copy-fallback-wrap" class="copy-fallback hidden">
-              <label for="input-copy-fallback" class="meta-label">Copie o link manualmente:</label>
+              <label id="copy-fallback-label" for="input-copy-fallback" class="meta-label">Copie o link manualmente:</label>
               <input id="input-copy-fallback" type="text" readonly />
             </div>
 
@@ -163,26 +170,40 @@
               <div class="lobby-primary-row">
                 <div class="mode-block">
                   <span class="meta-label">Modo de jogo</span>
-                  <div id="mode-selector" class="mode-selector">
-                    <button type="button" class="mode-card active" data-mode="anime">
+                  <div id="mode-selector" class="mode-selector" role="group" aria-label="Modo de jogo">
+                    <button type="button" class="mode-card active" data-mode="anime" aria-pressed="true">
                       <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16"/><path d="M17 4v16"/><path d="M2 12h20"/></svg>
                       <div class="mode-text">
-                        <strong>Frames</strong>
+                        <strong>Animes</strong>
                         <span>Cena de episódio</span>
                       </div>
                     </button>
-                    <button type="button" class="mode-card" data-mode="character">
+                    <button type="button" class="mode-card" data-mode="character" aria-pressed="false">
                       <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                       <div class="mode-text">
                         <strong>Personagens</strong>
                         <span>Retrato oficial</span>
                       </div>
                     </button>
-                    <button type="button" class="mode-card" data-mode="opening">
+                    <button type="button" class="mode-card" data-mode="opening" aria-pressed="false">
                       <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                       <div class="mode-text">
                         <strong>Openings</strong>
                         <span>Trecho de 30s</span>
+                      </div>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="series" aria-pressed="false">
+                      <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+                      <div class="mode-text">
+                        <strong>Séries</strong>
+                        <span>Frame de TV</span>
+                      </div>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="movie" aria-pressed="false">
+                      <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                      <div class="mode-text">
+                        <strong>Filmes</strong>
+                        <span>Cena sem texto</span>
                       </div>
                     </button>
                   </div>
@@ -190,15 +211,58 @@
 
                 <div id="opening-format-wrap" class="opening-format-wrap hidden">
                   <span class="meta-label">Formato da opening (máx. 30s)</span>
-                  <div id="opening-format-selector" class="format-pills">
-                    <button type="button" class="format-pill active" data-format="audio">
+                  <div id="opening-format-selector" class="format-pills" role="group" aria-label="Formato da opening">
+                    <button type="button" class="format-pill active" data-format="audio" aria-pressed="true">
                       <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
                       <span>Apenas Áudio</span>
                     </button>
-                    <button type="button" class="format-pill" data-format="video">
+                    <button type="button" class="format-pill" data-format="video" aria-pressed="false">
                       <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
                       <span>Vídeo + Áudio</span>
                     </button>
+                  </div>
+                </div>
+
+                <div class="lobby-rules-row">
+                  <div class="field">
+                    <span class="meta-label">Regra de pontuação</span>
+                    <div id="scoring-mode-selector" class="format-pills scoring-pills" role="group" aria-label="Regra de pontuação">
+                      <button type="button" class="format-pill active" data-scoring="classic" aria-pressed="true">
+                        <span class="pill-stack">
+                          <strong>Tentativa Única</strong>
+                          <span>1 chute · só 1º (+1 pt)</span>
+                        </span>
+                      </button>
+                      <button type="button" class="format-pill" data-scoring="speed" aria-pressed="false">
+                        <span class="pill-stack">
+                          <strong>Velocidade (Gartic)</strong>
+                          <span>Ilimitado · 10/8/6/5/4 pts</span>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="input-round-time">Tempo por rodada <span class="label-opt">(0 = livre · 10–120s)</span></label>
+                    <div class="rounds-control-pair">
+                      <input
+                        id="input-round-time"
+                        type="number"
+                        min="0"
+                        max="120"
+                        placeholder="Livre"
+                        inputmode="numeric"
+                        aria-describedby="time-validation-msg"
+                      />
+                      <div id="round-time-presets" class="preset-chips" role="group" aria-label="Atalhos de tempo por rodada">
+                        <button type="button" class="preset-chip active" data-time="0" aria-pressed="true">Livre</button>
+                        <button type="button" class="preset-chip" data-time="15" aria-pressed="false">15s</button>
+                        <button type="button" class="preset-chip" data-time="30" aria-pressed="false">30s</button>
+                        <button type="button" class="preset-chip" data-time="45" aria-pressed="false">45s</button>
+                        <button type="button" class="preset-chip" data-time="60" aria-pressed="false">60s</button>
+                      </div>
+                    </div>
+                    <span id="time-validation-msg" class="inline-warn hidden" role="alert"></span>
                   </div>
                 </div>
 
@@ -214,13 +278,14 @@
                         value="10"
                         inputmode="numeric"
                       />
-                      <div id="round-presets" class="preset-chips">
-                        <button type="button" class="preset-chip" data-rounds="5">5</button>
-                        <button type="button" class="preset-chip active" data-rounds="10">10</button>
-                        <button type="button" class="preset-chip" data-rounds="15">15</button>
-                        <button type="button" class="preset-chip" data-rounds="20">20</button>
+                      <div id="round-presets" class="preset-chips" role="group" aria-label="Atalhos de rodadas">
+                        <button type="button" class="preset-chip" data-rounds="5" aria-pressed="false">5</button>
+                        <button type="button" class="preset-chip active" data-rounds="10" aria-pressed="true">10</button>
+                        <button type="button" class="preset-chip" data-rounds="15" aria-pressed="false">15</button>
+                        <button type="button" class="preset-chip" data-rounds="20" aria-pressed="false">20</button>
                       </div>
                     </div>
+                    <span id="rounds-validation-msg" class="inline-warn hidden" role="alert"></span>
                   </div>
                 </div>
               </div>
@@ -231,7 +296,7 @@
                   <div class="filters-summary-left">
                     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
                     <span>Filtros de sorteio</span>
-                    <span id="filters-summary-chip" class="summary-chip">Populares · Todos os gêneros</span>
+                    <span id="filters-summary-chip" class="summary-chip">Populares · Todos</span>
                   </div>
                   <svg class="ico chevron-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </summary>
@@ -246,37 +311,10 @@
                         <option value="all">Catálogo completo</option>
                         <option value="underdog">Modo Hard (Lado B)</option>
                       </select>
+                      <span class="field-hint">Top 80 = mais famosos · Top 200 = populares · Lado B = menos conhecidos</span>
                     </div>
 
                     <div class="field">
-                      <label for="select-genre">Gênero / Tipo</label>
-                      <select id="select-genre">
-                        <option value="all" selected>Todos os gêneros</option>
-                        <optgroup label="Demografia / Estilo">
-                          <option value="Shounen">Shounen</option>
-                          <option value="Seinen">Seinen</option>
-                          <option value="Shoujo">Shoujo</option>
-                          <option value="Isekai">Isekai</option>
-                        </optgroup>
-                        <optgroup label="Gêneros Principais">
-                          <option value="Action">Ação</option>
-                          <option value="Adventure">Aventura</option>
-                          <option value="Comedy">Comédia</option>
-                          <option value="Drama">Drama</option>
-                          <option value="Fantasy">Fantasia</option>
-                          <option value="Romance">Romance</option>
-                          <option value="Sci-Fi">Sci-Fi</option>
-                          <option value="Slice of Life">Slice of Life</option>
-                          <option value="Sports">Esportes</option>
-                          <option value="Mystery">Mistério</option>
-                          <option value="Thriller">Suspense</option>
-                          <option value="Supernatural">Sobrenatural</option>
-                          <option value="Horror">Terror</option>
-                        </optgroup>
-                      </select>
-                    </div>
-
-                    <div class="field year-field-span">
                       <label for="input-min-year">A partir do ano <span class="label-opt">(opcional)</span></label>
                       <div class="rounds-control-pair">
                         <input
@@ -287,14 +325,65 @@
                           placeholder="Qualquer ano"
                           inputmode="numeric"
                         />
-                        <div id="year-presets" class="preset-chips">
-                          <button type="button" class="preset-chip active" data-year="0">Todos</button>
-                          <button type="button" class="preset-chip" data-year="2005">2005+</button>
-                          <button type="button" class="preset-chip" data-year="2015">2015+</button>
-                          <button type="button" class="preset-chip" data-year="2020">2020+</button>
+                        <div id="year-presets" class="preset-chips" role="group" aria-label="Atalhos de ano mínimo">
+                          <button type="button" class="preset-chip active" data-year="0" aria-pressed="true">Todos</button>
+                          <button type="button" class="preset-chip" data-year="2005" aria-pressed="false">2005+</button>
+                          <button type="button" class="preset-chip" data-year="2015" aria-pressed="false">2015+</button>
+                          <button type="button" class="preset-chip" data-year="2020" aria-pressed="false">2020+</button>
                         </div>
                       </div>
                       <span id="year-validation-msg" class="inline-warn hidden" role="alert"></span>
+                    </div>
+
+                    <div class="field genre-field-span">
+                      <span class="meta-label">Gêneros e demografias <span class="label-opt">(múltipla escolha)</span></span>
+                      <div id="genre-chips" class="genre-chips" role="group" aria-label="Gêneros e demografias">
+                        <div id="genre-demo-group" class="genre-sub-group" data-anime-only="true">
+                          <span class="genre-sub-label">Demografias (Animes)</span>
+                          <div class="genre-sub-row">
+                            <button type="button" class="preset-chip genre-chip" data-genre="Shounen" aria-pressed="false">Shounen</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Seinen" aria-pressed="false">Seinen</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Shoujo" aria-pressed="false">Shoujo</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Isekai" aria-pressed="false">Isekai</button>
+                          </div>
+                        </div>
+                        <div id="genre-main-group" class="genre-sub-group">
+                          <span class="genre-sub-label">Gêneros</span>
+                          <div class="genre-sub-row">
+                            <button type="button" class="preset-chip genre-chip active" data-genre="all" aria-pressed="true">Todos</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Action" aria-pressed="false">Ação</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Adventure" aria-pressed="false">Aventura</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Comedy" aria-pressed="false">Comédia</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Crime" aria-pressed="false">Crime</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Drama" aria-pressed="false">Drama</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Sports" aria-pressed="false">Esportes</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Fantasy" aria-pressed="false">Fantasia</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Mystery" aria-pressed="false">Mistério</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Romance" aria-pressed="false">Romance</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Sci-Fi" aria-pressed="false">Sci-Fi</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Slice of Life" aria-pressed="false">Slice of Life</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Supernatural" aria-pressed="false">Sobrenatural</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Thriller" aria-pressed="false">Suspense</button>
+                            <button type="button" class="preset-chip genre-chip" data-genre="Horror" aria-pressed="false">Terror</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div id="character-animes-wrap" class="character-animes-wrap hidden">
+                      <label for="input-char-anime-search" class="meta-label">Animes dos personagens <span class="label-opt">(opcional)</span></label>
+                      <div class="char-animes-header">
+                        <input
+                          id="input-char-anime-search"
+                          type="text"
+                          placeholder="Filtrar animes dos personagens..."
+                          autocomplete="off"
+                          spellcheck="false"
+                        />
+                        <button type="button" id="btn-clear-char-animes" class="btn btn-ghost btn-sm hidden">Limpar</button>
+                      </div>
+                      <div id="char-animes-selected-bar" class="char-animes-selected-bar hidden"></div>
+                      <div id="char-animes-list" class="char-animes-list"></div>
                     </div>
                   </div>
                 </div>
@@ -308,8 +397,8 @@
               </div>
 
               <div class="lobby-cta-row">
-                <button type="button" id="btn-start-game" class="btn btn-primary btn-lg">Iniciar Partida</button>
-                <p class="rules-inline">1 tentativa · Só o 1º pontua · Sem cronômetro</p>
+                <button type="button" id="btn-start-game" class="btn btn-primary btn-lg" aria-describedby="filter-count-badge">Iniciar Partida</button>
+                <p class="rules-inline">Revelação só no fim · Empate vai pro desempate</p>
               </div>
             </div>
 
@@ -337,6 +426,7 @@
               <input id="input-lobby-nick" type="text" maxlength="20" placeholder="Alterar apelido..." autocomplete="off" />
               <button type="submit" class="btn btn-ghost btn-sm">Salvar</button>
             </form>
+            <p id="rename-error" class="inline-warn hidden" role="alert"></p>
 
             <ul id="lobby-players" class="player-list"></ul>
           </aside>
@@ -350,15 +440,18 @@
             <div class="stage-header surface">
               <div class="round-info">
                 <span class="round-display" id="game-round-badge">RODADA 01 / 10</span>
-                <span class="mode-tag" id="game-mode-badge">Frames</span>
+                <span class="overtime-badge hidden" id="overtime-badge">DESEMPATE</span>
+                <span class="mode-tag" id="game-mode-badge">Animes</span>
                 <span class="filter-caption hidden" id="game-filter-badge"></span>
               </div>
               <div class="progress-wrap">
+                <span id="round-timer-badge" class="round-timer-badge hidden" role="timer" aria-live="off" aria-label="Tempo restante">00:30</span>
+                <span id="timer-live-alert" class="sr-only" aria-live="assertive"></span>
                 <span id="responses-badge" class="responses-counter">Respostas 0 / 0</span>
               </div>
             </div>
 
-            <div class="progress-bar-track" aria-hidden="true">
+            <div class="progress-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progresso de respostas">
               <div id="responses-bar-fill" class="progress-bar-fill"></div>
             </div>
 
@@ -374,7 +467,7 @@
                 <button type="button" id="btn-retry-media" class="btn btn-gold btn-sm hidden">Tentar novamente</button>
               </div>
 
-              <canvas id="frame-canvas" class="frame-image hidden" aria-label="Imagem do quiz"></canvas>
+              <canvas id="frame-canvas" class="frame-image hidden" role="img" aria-label="Imagem do quiz"></canvas>
 
               <video
                 id="opening-video"
@@ -386,7 +479,7 @@
               <audio id="opening-audio"></audio>
 
               <div id="opening-audio-stage" class="opening-audio-stage hidden">
-                <div class="audio-broadcast-pill" aria-hidden="true">
+                <div id="audio-broadcast-pill" class="audio-broadcast-pill" aria-hidden="true">
                   <span class="audio-live-dot"></span>
                   <span>SINAL DE ÁUDIO · 30S</span>
                 </div>
@@ -403,6 +496,17 @@
               </div>
 
               <div id="opening-reveal-stage" class="opening-reveal-stage hidden"></div>
+
+              <span id="reveal-live-status" class="sr-only" role="status" aria-live="polite"></span>
+              <div id="reveal-curtain" class="reveal-curtain hidden" aria-hidden="true">
+                <span class="reveal-curtain-text">REVELANDO...</span>
+                <div class="reveal-curtain-track">
+                  <div class="reveal-curtain-bar">
+                    <span class="reveal-curtain-seg-red"></span>
+                    <span class="reveal-curtain-seg-gold"></span>
+                  </div>
+                </div>
+              </div>
 
               <!-- Centered Play/Unmute overlay when Opening is paused or autoplay-blocked -->
               <button type="button" id="btn-stage-play-overlay" class="stage-play-overlay hidden" aria-label="Tocar opening">
@@ -424,11 +528,12 @@
                 <button type="button" id="btn-media-replay" class="btn btn-ghost btn-sm" title="Reiniciar trecho (Alt+R)">
                   <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
                   <span>Reiniciar</span>
+                  <kbd class="kbd-hint" aria-hidden="true">Alt+R</kbd>
                 </button>
               </div>
 
               <div class="media-progress-wrap">
-                <div class="progress-bar-track">
+                <div class="progress-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progresso da opening">
                   <div id="media-progress-fill" class="progress-bar-fill"></div>
                 </div>
                 <span id="media-time-text" class="media-time-text">00:00 / 00:30</span>
@@ -448,7 +553,7 @@
             <div id="guess-box" class="guess-box surface">
               <div id="guess-input-container" class="autocomplete-wrap">
                 <div class="input-group">
-                  <label for="input-guess" class="sr-only">Nome do anime ou personagem</label>
+                  <label for="input-guess" class="sr-only">Nome da obra ou personagem</label>
                   <input
                     id="input-guess"
                     type="text"
@@ -463,11 +568,13 @@
                   <button type="button" id="btn-submit-guess" class="btn btn-primary">Chutar</button>
                   <button type="button" id="btn-skip" class="btn btn-ghost" title="Pular rodada caso não saiba">Pular</button>
                 </div>
+                <span id="ac-live-status" class="sr-only" aria-live="polite"></span>
                 <ul id="autocomplete-list" class="autocomplete-list hidden" role="listbox" aria-label="Sugestões"></ul>
+                <div id="autocomplete-empty-msg" class="autocomplete-empty hidden" role="status" aria-live="polite"></div>
               </div>
 
               <p class="guess-hint" id="guess-hint">
-                <strong>1 tentativa única</strong> · Aceita títulos em inglês ou japonês (romaji).
+                <strong>1 tentativa única</strong> · Aceita títulos em inglês, português ou japonês (romaji).
               </p>
 
               <div id="guess-feedback" class="guess-feedback hidden" role="alert"></div>
@@ -475,7 +582,8 @@
             </div>
 
             <!-- REVEAL PANEL (Broadcast Eyecatch Reveal Band) -->
-            <div id="reveal-box" class="reveal-box surface hidden" role="status" aria-live="polite">
+            <div id="reveal-box" class="reveal-box surface hidden" role="region" aria-label="Revelação da rodada">
+              <div id="reveal-verdict-banner" class="reveal-verdict-banner hidden" role="status" aria-live="polite"></div>
               <div class="reveal-top">
                 <div id="reveal-poster-slot" class="reveal-poster-slot hidden"></div>
                 <div class="reveal-meta">
@@ -514,6 +622,7 @@
       <section id="view-finished" class="view hidden" aria-labelledby="finished-title">
         <div class="surface panel finished-panel">
           <h2 id="finished-title">Pontuação Final</h2>
+          <span id="finished-live-status" class="sr-only" role="status" aria-live="polite"></span>
 
           <div class="finish-countdown-wrap">
             <div class="finish-countdown-header">
@@ -523,11 +632,11 @@
               </div>
               <strong id="finish-timer-text">15s</strong>
             </div>
-            <div class="progress-bar-track">
+            <div class="progress-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Tempo para voltar ao lobby">
               <div id="finish-timer-bar" class="progress-bar-fill finish-bar-fill"></div>
             </div>
             <div id="finish-host-skip-wrap" class="finish-host-skip hidden">
-              <button type="button" id="btn-finish-skip-lobby" class="btn-link">Voltar ao lobby agora</button>
+              <button type="button" id="btn-finish-skip-lobby" class="btn btn-primary">Voltar ao lobby agora</button>
             </div>
           </div>
 
@@ -543,17 +652,26 @@
   <div id="modal-help" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-help-title">
     <div class="surface modal-card">
       <div class="modal-header">
-        <h3 id="modal-help-title">Como jogar AnimeQuiz</h3>
+        <h3 id="modal-help-title">Como jogar QuizHub</h3>
         <button type="button" id="btn-close-help" class="btn-icon" aria-label="Fechar ajuda">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
+      <h4 class="help-section-title">Modos</h4>
       <ul class="help-list">
-        <li><strong>3 Modos:</strong> <em>Frames</em> (cenas reais de episódios), <em>Personagens</em> (retratos oficiais) e <em>Openings</em> (trecho de 30s em áudio ou vídeo).</li>
-        <li><strong>1 tentativa e ponto só para o 1º:</strong> cada jogador tem 1 chute por rodada (ou pode clicar em <em>Pular</em>). Não há cronômetro, mas apenas o 1º a acertar ganha <strong>+1 ponto</strong>.</li>
-        <li><strong>Autocomplete completo:</strong> mesmo com filtros ativos (ex.: Shounen 2015+), a busca sempre mostra o catálogo completo em inglês ou japonês (romaji) para não entregar a resposta.</li>
-        <li><strong>Modo Hard / Lado B:</strong> pula os animes/personagens mais óbvios do topo e sorteia títulos menos mainstream.</li>
-        <li><strong>Atalhos no PC:</strong> <kbd>↑</kbd> <kbd>↓</kbd> navegam nas sugestões, <kbd>Enter</kbd> envia (e avança na revelação para o anfitrião), <kbd>Alt+R</kbd> reinicia a opening.</li>
+        <li><strong>5 Modos:</strong> <em>Animes</em> (cenas), <em>Personagens</em> (retratos), <em>Openings</em> (30s em áudio ou vídeo), <em>Séries</em> (frames de TV) e <em>Filmes</em> (cenas sem texto).</li>
+        <li><strong>Filtros inteligentes:</strong> combine gêneros/demografias, popularidade, ano mínimo e animes específicos em <em>Personagens</em>. A busca usa sempre o catálogo completo.</li>
+      </ul>
+      <h4 class="help-section-title">Pontuação e Ritmo</h4>
+      <ul class="help-list">
+        <li><strong>Tentativa Única vs Velocidade (Gartic):</strong> no clássico há 1 chute (ou <em>Pular</em>) e só o 1º a acertar ganha <strong>+1 pt</strong>. No <em>Velocidade</em> os chutes são ilimitados e rendem <strong>10 / 8 / 6 / 5 / 4 pts</strong> por ordem.</li>
+        <li><strong>Sem spoiler:</strong> vereditos ficam ocultos até todos responderem ou o tempo acabar, abrindo a cortina de revelação.</li>
+        <li><strong>Cronômetro e desempate:</strong> limite opcional (10s a 120s, ou livre). Empate no 1º lugar abre rodada automática de <em>DESEMPATE</em>.</li>
+      </ul>
+      <h4 class="help-section-title">Sala e Atalhos</h4>
+      <ul class="help-list">
+        <li><strong>Reconexão e moderação:</strong> o anfitrião pode remover jogadores inativos. Se cair, volte em até 25 segundos para manter sua vaga.</li>
+        <li><strong>Atalhos no PC:</strong> <kbd>↑</kbd> <kbd>↓</kbd> navegam, <kbd>Enter</kbd> envia (e avança na revelação), <kbd>Esc</kbd> fecha sugestões/modais e <kbd>Alt+R</kbd> reinicia a opening.</li>
       </ul>
     </div>
   </div>
@@ -571,6 +689,23 @@
       <div class="modal-actions">
         <button type="button" id="btn-cancel-return" class="btn btn-ghost">Continuar partida</button>
         <button type="button" id="btn-confirm-return" class="btn btn-primary">Voltar ao lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KICK PLAYER CONFIRMATION MODAL (HOST ONLY) -->
+  <div id="modal-kick" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-kick-title">
+    <div class="surface modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="modal-kick-title">Remover jogador?</h3>
+        <button type="button" id="btn-cancel-kick-x" class="btn-icon" aria-label="Cancelar">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p id="modal-kick-text" class="muted-text">Tem certeza que deseja remover este jogador da sala?</p>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancel-kick" class="btn btn-ghost">Cancelar</button>
+        <button type="button" id="btn-confirm-kick" class="btn btn-primary">Remover</button>
       </div>
     </div>
   </div>
