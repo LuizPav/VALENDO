@@ -1,12 +1,12 @@
 const fs = require('fs');
 const path = require('path');
-const { filterCatalogItems } = require('./filters');
+const { filterCatalogItems, deduplicateCatalog } = require('./filters');
 
 const KITSU_BASE = 'https://kitsu.io/api/edge';
 const CACHE_DIR = path.join(__dirname, '..', 'data');
 const CACHE_FILE = path.join(CACHE_DIR, 'kitsu-catalog.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
 const TARGET_CATALOG_SIZE = 180;
 const MAX_KITSU_PAGES = 18;
 
@@ -60,7 +60,7 @@ class KitsuService {
       if (raw.version !== CACHE_VERSION) return false;
       if (!raw.updatedAt || Date.now() - raw.updatedAt > CACHE_TTL_MS) return false;
       if (Array.isArray(raw.catalog) && raw.catalog.length >= 20) {
-        this.catalog = raw.catalog;
+        this.catalog = deduplicateCatalog(raw.catalog);
         this.nextPageToFetch = Number(raw.nextPageToFetch) || Math.ceil(raw.catalog.length / 20);
       } else {
         return false;
@@ -109,6 +109,7 @@ class KitsuService {
     try {
       if (this.catalog.length < TARGET_CATALOG_SIZE) {
         await this._fetchUntilCount(TARGET_CATALOG_SIZE);
+        this.catalog = deduplicateCatalog(this.catalog);
         this._saveDiskCache();
         console.log(`[Kitsu] Catalog expanded to ${this.catalog.length} unique animes.`);
       }
@@ -149,6 +150,8 @@ class KitsuService {
         break;
       }
     }
+
+    this.catalog = deduplicateCatalog(this.catalog);
   }
 
   _parseAnime(item) {
@@ -237,7 +240,9 @@ class KitsuService {
   }
 
   getAutocompleteList(poolSize = 120) {
-    return this.getPool(poolSize).map((a) => ({
+    const valid = this.catalog.filter((a) => !this.invalidAnimeIds.has(a.id));
+    const deduped = deduplicateCatalog(valid);
+    return deduped.slice(0, Math.min(poolSize, deduped.length)).map((a) => ({
       id: a.id,
       canonicalTitle: a.canonicalTitle,
       englishTitle: a.englishTitle,

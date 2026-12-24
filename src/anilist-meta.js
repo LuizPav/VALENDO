@@ -8,6 +8,9 @@ const CACHE_VERSION = 1;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const TARGET_PAGES = 10; // 10 * 50 = 500 top all-time popular TV/ONA anime
 const PER_PAGE = 50;
+const MAX_RETRIES = 4;
+const PAGE_PACING_MS = 650;
+const REQUEST_TIMEOUT_MS = 12000;
 
 const IMPORTANT_TAGS = new Set(['Shounen', 'Seinen', 'Shoujo', 'Josei', 'Isekai']);
 
@@ -54,11 +57,75 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function getRetryDelayMs(res, attempt) {
+  const retryHeader = Number(res?.headers?.get?.('retry-after'));
+  if (Number.isFinite(retryHeader) && retryHeader > 0) {
+    return Math.min(15, Math.max(1, retryHeader)) * 1000;
+  }
+  const backoffTable = [2000, 4000, 8000, 12000];
+  return backoffTable[Math.min(attempt, backoffTable.length - 1)];
+}
+
 class AniListMetaService {
   constructor() {
     this.entries = [];
     this.titleIndex = new Map(); // normalized title -> entry (highest popularity wins)
     this.isReady = false;
+  }
+
+  async _fetchPage(page) {
+    let lastErr = null;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      let res = null;
+      try {
+        res = await fetch(ANILIST_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'User-Agent': 'AnimeQuiz/1.0'
+          },
+          body: JSON.stringify({
+            query: ANIME_META_QUERY,
+            variables: { page, perPage: PER_PAGE }
+          }),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        });
+      } catch (err) {
+        lastErr = err;
+        if (attempt < MAX_RETRIES) {
+          const delay = getRetryDelayMs(null, attempt);
+          console.warn(`[AniListMeta] Page ${page} network error (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${Math.round(delay / 1000)}s:`, err.message);
+          await sleep(delay);
+          continue;
+        }
+        throw new Error(`Network error: ${err.message}`);
+      }
+
+      if (res.status === 429 || (res.status >= 500 && res.status < 600)) {
+        lastErr = new Error(`HTTP ${res.status}`);
+        if (attempt < MAX_RETRIES) {
+          const delay = getRetryDelayMs(res, attempt);
+          console.warn(`[AniListMeta] Page ${page} HTTP ${res.status} (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${Math.round(delay / 1000)}s...`);
+          await sleep(delay);
+          continue;
+        }
+        throw lastErr;
+      }
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      const json = await res.json();
+      if (Array.isArray(json.errors) && json.errors.length > 0) {
+        throw new Error(json.errors[0].message || 'AniList GraphQL error');
+      }
+      return json.data?.Page;
+    }
+
+    throw lastErr || new Error('AniListMeta request failed');
   }
 
   async init() {
@@ -72,29 +139,7 @@ class AniListMetaService {
     console.log('[AniListMeta] Fetching anime genres, tags & popularity from AniList...');
     for (let page = 1; page <= TARGET_PAGES; page++) {
       try {
-        const res = await fetch(ANILIST_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            'User-Agent': 'AnimeQuiz/1.0'
-          },
-          body: JSON.stringify({
-            query: ANIME_META_QUERY,
-            variables: { page, perPage: PER_PAGE }
-          })
-        });
-
-        if (res.status === 429) {
-          const retry = Number(res.headers.get('retry-after')) || 3;
-          await sleep(retry * 1000);
-          page -= 1;
-          continue;
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-        const json = await res.json();
-        const pageData = json.data?.Page;
+        const pageData = await this._fetchPage(page);
         const nodes = Array.isArray(pageData?.media) ? pageData.media : [];
         if (nodes.length === 0) break;
 
@@ -104,7 +149,7 @@ class AniListMetaService {
         }
 
         if (!pageData?.pageInfo?.hasNextPage) break;
-        if (page < TARGET_PAGES) await sleep(350);
+        if (page < TARGET_PAGES) await sleep(PAGE_PACING_MS);
       } catch (err) {
         console.warn(`[AniListMeta] Page ${page} error:`, err.message);
         break;

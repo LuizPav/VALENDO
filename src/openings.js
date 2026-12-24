@@ -269,15 +269,24 @@ class OpeningService {
         const filename = openingFormat === 'video' ? op.videoFile : op.audioFile;
         const resolved = await this._resolveReachableUrl(filename);
         if (resolved) {
+          const isVideo = openingFormat === 'video';
+          const opLen = op.length || 90;
+          let startOffsetSec = 0;
+          if (isVideo && opLen >= 65) {
+            const minOffset = 24;
+            const maxOffset = Math.min(48, Math.floor(opLen - 32));
+            startOffsetSec = minOffset + Math.floor(Math.random() * (maxOffset - minOffset + 1));
+          }
           return {
             anime,
-            openingFormat: openingFormat === 'video' ? 'video' : 'audio',
+            openingFormat: isVideo ? 'video' : 'audio',
             mediaUrl: resolved.url,
             mediaFilename: filename,
             contentType: resolved.contentType,
             songType: op.songType,
             songName: op.songName,
             songArtist: op.songArtist,
+            startOffsetSec,
             maxDurationSec: 30,
             seasonNumber: null,
             episodeNumber: null,

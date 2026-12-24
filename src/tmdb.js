@@ -1,13 +1,13 @@
 const fs = require('fs');
 const path = require('path');
-const { filterCatalogItems } = require('./filters');
+const { filterCatalogItems, deduplicateCatalog } = require('./filters');
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
 const CACHE_DIR = path.join(__dirname, '..', 'data');
 const CACHE_FILE = path.join(CACHE_DIR, 'tmdb-catalog.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const TARGET_CATALOG_SIZE = 420;
 const MAX_TMDB_PAGES = 25;
 
@@ -93,7 +93,7 @@ class TmdbService {
       if (!raw.updatedAt || Date.now() - raw.updatedAt > CACHE_TTL_MS) return false;
       if (!Array.isArray(raw.catalog) || raw.catalog.length < 20) return false;
 
-      this.catalog = raw.catalog;
+      this.catalog = deduplicateCatalog(raw.catalog);
       this.nextPageToFetch = Number(raw.nextPageToFetch) || Math.ceil(raw.catalog.length / 20) + 1;
 
       if (raw.seasons && typeof raw.seasons === 'object') {
@@ -148,6 +148,7 @@ class TmdbService {
         if (this._anilistMeta && this._anilistMeta.isReady) {
           this._anilistMeta.enrichCatalog(this.catalog);
         }
+        this.catalog = deduplicateCatalog(this.catalog);
         this._saveDiskCache();
         console.log(`[TMDb] Catalog expanded to ${this.catalog.length} unique animes.`);
       }
@@ -204,6 +205,8 @@ class TmdbService {
         break;
       }
     }
+
+    this.catalog = deduplicateCatalog(this.catalog);
   }
 
   _parseAnime(enItem, ptItem) {
@@ -287,7 +290,9 @@ class TmdbService {
   }
 
   getAutocompleteList(poolSize = 150) {
-    return this.getPool(poolSize).map((a) => ({
+    const valid = this.catalog.filter((a) => !this.invalidAnimeIds.has(a.id));
+    const deduped = deduplicateCatalog(valid);
+    return deduped.slice(0, Math.min(poolSize, deduped.length)).map((a) => ({
       id: a.id,
       canonicalTitle: a.canonicalTitle,
       englishTitle: a.englishTitle,
