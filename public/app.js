@@ -185,6 +185,7 @@ const el = {
   lobbyTeamUnassignedWrap: document.getElementById('lobby-team-unassigned-wrap'),
   lobbyTeamUnassigned: document.getElementById('lobby-team-unassigned'),
   turnStatusBanner: document.getElementById('turn-status-banner'),
+  turnRequestBar: document.getElementById('turn-request-bar'),
   gameTeamScoreboard: document.getElementById('game-team-scoreboard'),
   inputRounds: document.getElementById('input-rounds'),
   roundsValidationMsg: document.getElementById('rounds-validation-msg'),
@@ -663,7 +664,7 @@ function setNeutralMediaSession() {
   if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: 'QuizHub — Opening',
+        title: 'VALENDO — Opening',
         artist: 'Adivinhe o anime'
       });
     } catch {
@@ -1489,6 +1490,56 @@ if (el.lobbyTeamsWrap) {
   });
 }
 
+if (el.turnRequestBar) {
+  el.turnRequestBar.addEventListener('click', (e) => {
+    const reqBtn = e.target.closest('[data-action="request-turn"]');
+    if (reqBtn) {
+      reqBtn.disabled = true;
+      socket.emit('game:requestTurn', {}, (res) => {
+        if (!res?.ok) {
+          reqBtn.disabled = false;
+          showToast(res?.error || 'Não foi possível pedir a vez.');
+        }
+      });
+      return;
+    }
+    const cancelBtn = e.target.closest('[data-action="cancel-turn-request"]');
+    if (cancelBtn) {
+      cancelBtn.disabled = true;
+      socket.emit('game:cancelTurnRequest', {}, (res) => {
+        if (!res?.ok) {
+          cancelBtn.disabled = false;
+          showToast(res?.error || 'Não foi possível cancelar o pedido.');
+        }
+      });
+      return;
+    }
+    const passBtn = e.target.closest('[data-pass-turn]');
+    if (passBtn) {
+      const targetPlayerId = passBtn.dataset.passTurn;
+      passBtn.disabled = true;
+      socket.emit('game:passTurn', { targetPlayerId }, (res) => {
+        if (!res?.ok) {
+          passBtn.disabled = false;
+          showToast(res?.error || 'Não foi possível passar a vez.');
+        }
+      });
+      return;
+    }
+    const declineBtn = e.target.closest('[data-decline-turn]');
+    if (declineBtn) {
+      const targetPlayerId = declineBtn.dataset.declineTurn;
+      declineBtn.disabled = true;
+      socket.emit('game:declineTurn', { targetPlayerId }, (res) => {
+        if (!res?.ok) {
+          declineBtn.disabled = false;
+          showToast(res?.error || 'Não foi possível recusar o pedido.');
+        }
+      });
+    }
+  });
+}
+
 function clearTransientRoomBanners() {
   [el.homeError, el.joinError, el.lobbyError, el.renameError, el.inviteError].forEach((node) => {
     if (!node) return;
@@ -2100,7 +2151,7 @@ function updateGuessHintAndRules() {
   if (mode === 'dle') {
     el.guessHint.innerHTML = isSpeed
       ? '<strong>Velocidade DLE: chutes livres</strong> · Use as pistas de cores e setas (↑/↓) · 10/8/6/5/4 pts.'
-      : '<strong>Clássico DLE: chutes livres</strong> · Use as pistas de cores e setas (↑/↓) · Só o 1º a acertar ganha +1 pt.';
+      : '<strong>Clássico DLE: chutes livres</strong> · Quem acertar primeiro ganha +1 pt e encerra a rodada.';
   } else if (isSpeed) {
     el.guessHint.innerHTML =
       '<strong>Velocidade: chutes ilimitados</strong> · 10/8/6/5/4 pts por ordem de acerto.';
@@ -3220,12 +3271,11 @@ function renderPlayersList(container, players, mode = 'lobby') {
           statusLine = `<div class="player-sub status-skip">${mePrefix}Pulou</div>`;
         } else if (p.responseStatus === 'timeout') {
           statusLine = `<div class="player-sub status-skip">${mePrefix}Tempo esgotado</div>`;
+        } else if (p.responseStatus === 'solved') {
+          statusLine = `<div class="player-sub status-win">${mePrefix}Acertou</div>`;
+          extraClass = 'winner';
         } else if (p.responseStatus === 'answered') {
-          if (isMe && state.mySpeedSolved) {
-            statusLine = `<div class="player-sub status-win">Você · Acertou (aguardando...)</div>`;
-          } else {
-            statusLine = `<div class="player-sub status-answered">${mePrefix}Palpite enviado</div>`;
-          }
+          statusLine = `<div class="player-sub status-answered">${mePrefix}Palpite enviado</div>`;
           extraClass = 'responded';
         } else if (isTeamRoom && !activeIds.has(p.id) && state.room.status === 'playing') {
           statusLine = `<div class="player-sub">${mePrefix}Na espera</div>`;
@@ -3387,12 +3437,20 @@ function renderGameTeamScoreboard(room) {
   el.gameTeamScoreboard.innerHTML = renderCard('A', 'team-a') + renderCard('B', 'team-b');
 }
 
+function hideTurnRequestBar() {
+  if (!el.turnRequestBar) return;
+  el.turnRequestBar.classList.add('hidden');
+  el.turnRequestBar.classList.remove('has-request');
+  el.turnRequestBar.innerHTML = '';
+}
+
 function syncTeamTurnUI(room) {
   if (!el.turnStatusBanner) return;
   const teamMode = room.teamMode || room.settings?.teamMode || 'ffa';
   if (teamMode === 'ffa' || room.status !== 'playing') {
     el.turnStatusBanner.classList.add('hidden');
     el.turnStatusBanner.classList.remove('is-my-turn', 'is-waiting');
+    hideTurnRequestBar();
     state.lastActiveTurnPlayerId = null;
     state.lastTurnEndsAt = null;
     return;
@@ -3426,8 +3484,11 @@ function syncTeamTurnUI(room) {
     el.guessHint.classList.add('hidden');
     el.turnStatusBanner.classList.add('is-waiting');
     el.turnStatusBanner.textContent = 'Você está assistindo esta rodada (times completos).';
+    hideTurnRequestBar();
     return;
   }
+
+  const requests = Array.isArray(myTurn?.turnRequests) ? myTurn.turnRequests : [];
 
   if (me?.responseStatus === 'pending') {
     const isMyTurn = Boolean(myTurn?.activePlayerId && myTurn.activePlayerId === state.myId);
@@ -3441,6 +3502,23 @@ function syncTeamTurnUI(room) {
       el.waitingOthersBar.classList.add('hidden');
       el.turnStatusBanner.classList.add('is-my-turn');
       el.turnStatusBanner.textContent = `Sua vez de responder! (${teamLabel})`;
+      if (el.turnRequestBar) {
+        if (requests.length > 0) {
+          el.turnRequestBar.classList.remove('hidden');
+          el.turnRequestBar.classList.add('has-request');
+          el.turnRequestBar.innerHTML = requests
+            .map((req) => {
+              const passLabel =
+                requests.length > 1
+                  ? `Passar para ${escapeHtml(req.playerName)}`
+                  : 'Passar a vez (pular)';
+              return `<div class="turn-request-row"><span class="turn-request-text">${escapeHtml(req.playerName)} pediu a vez!</span><div class="turn-request-actions"><button type="button" class="btn btn-gold btn-sm" data-pass-turn="${escapeHtml(req.playerId)}">${passLabel}</button><button type="button" class="btn btn-ghost btn-sm" data-decline-turn="${escapeHtml(req.playerId)}">Recusar</button></div></div>`;
+            })
+            .join('');
+        } else {
+          hideTurnRequestBar();
+        }
+      }
       if (transitioned) {
         if (state.lastActiveTurnPlayerId !== null) {
           showToast('Sua vez de responder!');
@@ -3460,10 +3538,24 @@ function syncTeamTurnUI(room) {
       el.turnStatusBanner.classList.add('is-waiting');
       const waiterName = myTurn?.activePlayerName || 'colega';
       el.turnStatusBanner.textContent = `Aguardando ${waiterName} (${teamLabel}) responder... Sua vez vem em seguida.`;
+      if (el.turnRequestBar) {
+        if (myTurn?.activePlayerId) {
+          const myReq = requests.some((r) => r.playerId === state.myId);
+          el.turnRequestBar.classList.remove('hidden', 'has-request');
+          if (myReq) {
+            el.turnRequestBar.innerHTML = `<div class="turn-request-row"><span class="turn-request-text">Pedido enviado para ${escapeHtml(waiterName)}...</span><div class="turn-request-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="cancel-turn-request">Cancelar pedido</button></div></div>`;
+          } else {
+            el.turnRequestBar.innerHTML = `<div class="turn-request-row"><span class="turn-request-text">Sabe a resposta?</span><div class="turn-request-actions"><button type="button" class="btn btn-gold btn-sm" data-action="request-turn">Pedir a vez</button></div></div>`;
+          }
+        } else {
+          hideTurnRequestBar();
+        }
+      }
       state.lastActiveTurnPlayerId = myTurn?.activePlayerId || null;
     }
   } else {
     el.turnStatusBanner.classList.add('hidden');
+    hideTurnRequestBar();
     state.lastActiveTurnPlayerId = myTurn?.activePlayerId || null;
     const activeNames = [];
     for (const k of ['A', 'B']) {
@@ -3969,6 +4061,7 @@ socket.on('dle:guessResult', (res = {}) => {
     state.hasRespondedThisRound = true;
     closeAutocomplete();
     lockRoundInputs(true);
+    hideTurnRequestBar();
     el.guessInputContainer.classList.add('hidden');
     el.guessHint.classList.add('hidden');
     el.guessFeedback.classList.remove('hidden', 'wrong', 'skipped', 'locked', 'correct-late');
@@ -4009,6 +4102,7 @@ socket.on('guess:result', (res) => {
   state.hasRespondedThisRound = true;
   closeAutocomplete();
   lockRoundInputs(true);
+  hideTurnRequestBar();
   el.guessInputContainer.classList.add('hidden');
   el.guessHint.classList.add('hidden');
 
@@ -4056,6 +4150,7 @@ socket.on('round:revealing', (data = {}) => {
   stopRoundTimer();
   clearRetryFeedbackTimer();
   closeAutocomplete();
+  hideTurnRequestBar();
   el.guessBox.classList.add('hidden');
   el.waitingOthersBar.classList.add('hidden');
   if (el.revealCurtain) el.revealCurtain.classList.remove('hidden');
@@ -4364,9 +4459,16 @@ socket.on('round:reveal', (data) => {
 
   for (const s of data.skips || []) {
     const tLabel = teamSuffix(s.team);
-    const skipLabel = s.priorGuessText
-      ? `${escapeHtml(s.playerName + tLabel)} pulou (tentou "${escapeHtml(s.priorGuessText)}")`
-      : `${escapeHtml(s.playerName + tLabel)} pulou`;
+    let skipLabel;
+    if (s.passedTo) {
+      skipLabel = s.priorGuessText
+        ? `${escapeHtml(s.playerName + tLabel)} passou a vez para ${escapeHtml(s.passedTo)} (pulou após tentar "${escapeHtml(s.priorGuessText)}")`
+        : `${escapeHtml(s.playerName + tLabel)} passou a vez para ${escapeHtml(s.passedTo)} (pulou)`;
+    } else {
+      skipLabel = s.priorGuessText
+        ? `${escapeHtml(s.playerName + tLabel)} pulou (tentou "${escapeHtml(s.priorGuessText)}")`
+        : `${escapeHtml(s.playerName + tLabel)} pulou`;
+    }
     chips.push(`<li class="result-chip skipped" style="--chip-delay:${nextDelay()}">${skipLabel}</li>`);
   }
 

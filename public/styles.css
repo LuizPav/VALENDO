@@ -3145,6 +3145,47 @@ div.autocomplete-empty {
   color: var(--ink-secondary);
 }
 
+.turn-request-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  margin-bottom: 10px;
+}
+
+.turn-request-bar.has-request {
+  background: var(--gold-tint);
+  border-color: var(--gold);
+}
+
+.turn-request-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.turn-request-text {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.turn-request-bar.has-request .turn-request-text {
+  color: var(--warn-text);
+}
+
+.turn-request-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .game-team-scoreboard {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3383,17 +3424,33 @@ div.autocomplete-empty {
 }
 
 /* Responsive */
+@media (max-width: 1140px) {
+  .lobby-rules-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 1060px) {
   .lobby-grid {
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
     gap: 16px;
   }
   .mode-selector {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .game-grid {
     grid-template-columns: minmax(0, 1fr) 290px;
     gap: 16px;
+  }
+}
+
+@media (max-width: 900px) {
+  .rounds-inline-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lobby-rules-row .rounds-control-pair,
+  #round-time-presets {
+    flex-wrap: wrap;
   }
 }
 
@@ -3520,6 +3577,7 @@ div.autocomplete-empty {
   #team-mode-selector .preset-chip,
   .btn-join-team,
   #btn-balance-teams,
+  .turn-request-bar .btn,
   .char-anime-chip,
   .rename-row input,
   .char-animes-header input {

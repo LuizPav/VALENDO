@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="QuizHub — Quiz multiplayer em tempo real de animes, personagens, openings, séries e filmes para jogar com amigos." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101115'/%3E%3Crect x='3' y='3' width='26' height='26' rx='4' fill='none' stroke='%23d41640' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23eab308'/%3E%3C/svg%3E" />
-  <title>QuizHub — Quiz Multiplayer de Animes, Séries e Filmes</title>
+  <meta name="description" content="VALENDO — Quiz multiplayer em tempo real de animes, personagens, openings, séries, filmes e Modo DLE para jogar com amigos." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101115'/%3E%3Crect x='2.5' y='2.5' width='27' height='27' rx='4.5' fill='none' stroke='%23d41640' stroke-width='2.5'/%3E%3Cpath d='M9 9.5L16 23.5L23 9.5' fill='none' stroke='%23eab308' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <title>VALENDO — Quiz Multiplayer de Animes, Séries, Filmes e DLE</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -18,8 +18,8 @@
       <div class="brand">
         <span class="on-air-badge" aria-hidden="true"><span class="on-air-dot"></span>NO AR</span>
         <div class="brand-lockup">
-          <h1>QuizHub</h1>
-          <span class="brand-tagline">Animes · Personagens · Openings · Séries · Filmes</span>
+          <h1>VALENDO</h1>
+          <span class="brand-tagline">Animes · Personagens · Openings · Séries · Filmes · DLE</span>
         </div>
       </div>
 
@@ -651,6 +651,7 @@
             <!-- GUESS + AUTOCOMPLETE BOX -->
             <div id="guess-box" class="guess-box surface">
               <div id="turn-status-banner" class="turn-status-banner hidden" role="status" aria-live="polite"></div>
+              <div id="turn-request-bar" class="turn-request-bar hidden" role="region" aria-live="polite" aria-label="Pedido de vez do time"></div>
               <div id="guess-input-container" class="autocomplete-wrap">
                 <div class="input-group">
                   <label for="input-guess" class="sr-only">Nome da obra ou personagem</label>
@@ -757,7 +758,7 @@
   <div id="modal-help" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-help-title">
     <div class="surface modal-card">
       <div class="modal-header">
-        <h3 id="modal-help-title">Como jogar QuizHub</h3>
+        <h3 id="modal-help-title">Como jogar VALENDO</h3>
         <button type="button" id="btn-close-help" class="btn-icon" aria-label="Fechar ajuda">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -771,7 +772,7 @@
         <h4 class="help-section-title">Pontuação e Ritmo</h4>
         <ul class="help-list">
           <li><strong>Tentativa Única vs Velocidade (Gartic):</strong> no clássico há 1 chute (ou <em>Pular</em>) e só o 1º a acertar ganha <strong>+1 pt</strong>. No <em>Velocidade</em> os chutes são ilimitados e rendem <strong>10 / 8 / 6 / 5 / 4 pts</strong> por ordem.</li>
-          <li><strong>Modo de Times (2v2 / 3v3):</strong> colegas do mesmo time respondem um após o outro em revezamento enquanto o time adversário corre em paralelo. Ao passar a vez para o próximo jogador, o cronômetro da rodada reinicia.</li>
+          <li><strong>Modo de Times (2v2 / 3v3):</strong> colegas do mesmo time respondem um após o outro em revezamento enquanto o time adversário corre em paralelo. Quem estiver esperando pode clicar em <em>Pedir a vez</em> (passar a vez conta como pulo para quem passa), e o cronômetro da rodada reinicia ao trocar de jogador.</li>
           <li><strong>Sem spoiler:</strong> vereditos ficam ocultos até todos responderem ou o tempo acabar, abrindo a cortina de revelação.</li>
           <li><strong>Cronômetro e desempate:</strong> limite opcional (10s a 120s, ou livre; use <kbd>↑</kbd>/<kbd>↓</kbd> para alternar). Empate no 1º lugar abre rodada automática de <em>DESEMPATE</em>.</li>
         </ul>
