@@ -276,7 +276,7 @@ app.get('/api/media/:token', async (req, res) => {
     }
   }
 
-  const upstreamHeaders = { 'User-Agent': 'AnimeQuiz/1.0' };
+  const upstreamHeaders = { 'User-Agent': 'Valendo/1.0' };
   if (req.headers.range) {
     upstreamHeaders.Range = req.headers.range;
   }
@@ -429,6 +429,26 @@ io.on('connection', (socket) => {
     game.skipRound(socket);
   });
 
+  socket.on('game:requestTurn', (_payload, cb) => {
+    const result = game.requestTeamTurn(socket);
+    cb?.(result);
+  });
+
+  socket.on('game:cancelTurnRequest', (_payload, cb) => {
+    const result = game.cancelTeamTurnRequest(socket);
+    cb?.(result);
+  });
+
+  socket.on('game:passTurn', (payload, cb) => {
+    const result = game.passTeamTurn(socket, payload?.targetPlayerId);
+    cb?.(result);
+  });
+
+  socket.on('game:declineTurn', (payload, cb) => {
+    const result = game.declineTeamTurnRequest(socket, payload?.targetPlayerId);
+    cb?.(result);
+  });
+
   socket.on('game:nextRound', () => {
     game.nextRound(socket);
   });
@@ -506,7 +526,7 @@ async function initAnimeMeta() {
 
 async function bootstrap() {
   server.listen(PORT, () => {
-    console.log(`\n🚀 QuizHub rodando em http://localhost:${PORT}`);
+    console.log(`\n🚀 VALENDO rodando em http://localhost:${PORT}`);
     console.log(
       TMDB_API_KEY
         ? '🎬 Modo Animes: TMDb API (.env detectado)'

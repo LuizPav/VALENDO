@@ -339,6 +339,11 @@ class GameManager {
           if (ts.activePlayerId === oldId) {
             ts.activePlayerId = socket.id;
           }
+          if (Array.isArray(ts.turnRequests)) {
+            ts.turnRequests = ts.turnRequests.map((r) =>
+              r.playerId === oldId ? { ...r, playerId: socket.id } : r
+            );
+          }
         }
       }
     }
@@ -803,13 +808,14 @@ class GameManager {
       });
     }
 
-    if (
-      room.status === 'playing' &&
-      this._isTeamMode(room) &&
-      removedTeam &&
-      room.activeRound?.teamState?.[removedTeam]?.activePlayerId === playerId
-    ) {
-      this._advanceTeamTurn(room, removedTeam, false);
+    if (room.status === 'playing' && this._isTeamMode(room) && removedTeam) {
+      const ts = room.activeRound?.teamState?.[removedTeam];
+      if (ts && Array.isArray(ts.turnRequests)) {
+        ts.turnRequests = ts.turnRequests.filter((r) => r.playerId !== playerId);
+      }
+      if (ts?.activePlayerId === playerId) {
+        this._advanceTeamTurn(room, removedTeam, false);
+      }
     }
 
     this.broadcastRoomState(room);
@@ -1193,7 +1199,8 @@ class GameManager {
             turnStartedAt: null,
             endsAt: null,
             timer: null,
-            finished: false
+            finished: false,
+            turnRequests: []
           };
         } else {
           room.activeRound.teamState[tKey] = {
@@ -1203,7 +1210,8 @@ class GameManager {
             turnStartedAt: null,
             endsAt: null,
             timer: null,
-            finished: true
+            finished: true,
+            turnRequests: []
           };
         }
       }
@@ -1256,6 +1264,7 @@ class GameManager {
       clearTimeout(ts.timer);
       ts.timer = null;
     }
+    ts.turnRequests = [];
     while (ts.index < ts.queue.length) {
       const candidate = room.players.get(ts.queue[ts.index]);
       if (candidate && candidate.connected !== false && candidate.responseStatus === 'pending') {
@@ -1431,17 +1440,32 @@ class GameManager {
           attempts: playerHistory.length
         });
 
-        socket.emit('dle:guessResult', {
-          row: comparison,
-          isCorrect: true,
-          locked: true,
-          attempts: playerHistory.length,
-          message: 'Você acertou! Aguardando o fim da rodada para revelar os pontos...'
-        });
+        if (scoringMode === 'classic') {
+          socket.emit('dle:guessResult', {
+            row: comparison,
+            isCorrect: true,
+            locked: true,
+            attempts: playerHistory.length,
+            message: 'Você acertou primeiro! Encerrando a rodada...'
+          });
+          this.io.to(room.code).emit('feed:event', {
+            type: 'info',
+            text: `${player.name} acertou primeiro! Encerrando a rodada...`
+          });
+          this._triggerRoundReveal(room, false);
+        } else {
+          socket.emit('dle:guessResult', {
+            row: comparison,
+            isCorrect: true,
+            locked: true,
+            attempts: playerHistory.length,
+            message: 'Você acertou! Aguardando o fim da rodada para revelar os pontos...'
+          });
 
-        if (isTeamRound) this._advanceTeamTurn(room, player.team, false);
-        this.broadcastRoomState(room);
-        this._checkAllResponded(room);
+          if (isTeamRound) this._advanceTeamTurn(room, player.team, false);
+          this.broadcastRoomState(room);
+          this._checkAllResponded(room);
+        }
       } else {
         socket.emit('dle:guessResult', {
           row: comparison,
@@ -1629,6 +1653,205 @@ class GameManager {
     this._checkAllResponded(room);
   }
 
+  requestTeamTurn(socket) {
+    const code = socket.data?.roomCode;
+    if (!code) return { ok: false, error: 'Você não está em uma sala.' };
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.activeRound) {
+      return { ok: false, error: 'Nenhuma rodada ativa no momento.' };
+    }
+    if (!this._isTeamMode(room)) {
+      return { ok: false, error: 'Disponível apenas no modo de times.' };
+    }
+    const player = room.players.get(socket.id);
+    if (!player || !player.team || player.responseStatus !== 'pending') {
+      return { ok: false, error: 'Você não pode pedir a vez agora.' };
+    }
+    const ts = room.activeRound.teamState?.[player.team];
+    if (!ts || ts.finished || !ts.activePlayerId || ts.activePlayerId === player.id) {
+      return { ok: false, error: 'Não há colega com a vez para pedir.' };
+    }
+    if (!ts.queue.includes(player.id) || ts.queue.indexOf(player.id) <= ts.index) {
+      return { ok: false, error: 'Sua vez já passou nesta rodada.' };
+    }
+    if (!Array.isArray(ts.turnRequests)) ts.turnRequests = [];
+    if (ts.turnRequests.some((r) => r.playerId === player.id)) {
+      return { ok: true, alreadyRequested: true };
+    }
+    ts.turnRequests.push({ playerId: player.id, playerName: player.name });
+    const activeSocket = this.io.sockets.sockets.get(ts.activePlayerId);
+    if (activeSocket) {
+      activeSocket.emit('feed:event', {
+        type: 'info',
+        text: `${player.name} pediu a vez!`
+      });
+    }
+    this.broadcastRoomState(room);
+    return { ok: true };
+  }
+
+  cancelTeamTurnRequest(socket) {
+    const code = socket.data?.roomCode;
+    if (!code) return { ok: false, error: 'Você não está em uma sala.' };
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.activeRound || !this._isTeamMode(room)) {
+      return { ok: false, error: 'Nenhuma rodada ativa no momento.' };
+    }
+    const player = room.players.get(socket.id);
+    if (!player || !player.team) {
+      return { ok: false, error: 'Você não está em um time.' };
+    }
+    const ts = room.activeRound.teamState?.[player.team];
+    if (ts && Array.isArray(ts.turnRequests)) {
+      ts.turnRequests = ts.turnRequests.filter((r) => r.playerId !== player.id);
+      this.broadcastRoomState(room);
+    }
+    return { ok: true };
+  }
+
+  passTeamTurn(socket, targetPlayerId) {
+    const code = socket.data?.roomCode;
+    if (!code) return { ok: false, error: 'Você não está em uma sala.' };
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.activeRound) {
+      return { ok: false, error: 'Nenhuma rodada ativa no momento.' };
+    }
+    if (!this._isTeamMode(room)) {
+      return { ok: false, error: 'Disponível apenas no modo de times.' };
+    }
+    const player = room.players.get(socket.id);
+    if (!player || !player.team || player.responseStatus !== 'pending') {
+      return { ok: false, error: 'Você não pode passar a vez agora.' };
+    }
+    const ts = room.activeRound.teamState?.[player.team];
+    if (!ts || ts.finished || ts.activePlayerId !== player.id) {
+      return { ok: false, error: 'Não é a sua vez.' };
+    }
+    if (!Array.isArray(ts.turnRequests)) ts.turnRequests = [];
+
+    const resolvedTargetId = targetPlayerId
+      ? String(targetPlayerId)
+      : ts.turnRequests[0]?.playerId || '';
+    const target = resolvedTargetId ? room.players.get(resolvedTargetId) : null;
+    const targetIdx = resolvedTargetId ? ts.queue.indexOf(resolvedTargetId) : -1;
+
+    if (
+      !target ||
+      target.connected === false ||
+      target.team !== player.team ||
+      target.id === player.id ||
+      target.responseStatus !== 'pending' ||
+      targetIdx <= ts.index
+    ) {
+      ts.turnRequests = ts.turnRequests.filter((r) => {
+        const p = room.players.get(r.playerId);
+        return (
+          p &&
+          p.connected !== false &&
+          p.team === player.team &&
+          p.id !== player.id &&
+          p.responseStatus === 'pending' &&
+          ts.queue.indexOf(p.id) > ts.index
+        );
+      });
+      this.broadcastRoomState(room);
+      return { ok: false, error: 'Colega indisponível para receber a vez.' };
+    }
+
+    if (ts.timer) {
+      clearTimeout(ts.timer);
+      ts.timer = null;
+    }
+
+    // Passing the turn counts as a skip for the active player
+    const turnStartedAt = ts.turnStartedAt || room.activeRound.startedAt;
+    const elapsedMs = Math.max(100, Date.now() - turnStartedAt);
+    player.responseStatus = 'skipped';
+    player.lastPoints = 0;
+    player.guessTimeMs = elapsedMs;
+
+    let priorGuessText = '';
+    if (Array.isArray(room.activeRound.wrongGuesses)) {
+      const existingWrong = room.activeRound.wrongGuesses.find((w) => w.playerId === player.id);
+      if (existingWrong) {
+        priorGuessText = existingWrong.guessText || '';
+        room.activeRound.wrongGuesses = room.activeRound.wrongGuesses.filter(
+          (w) => w.playerId !== player.id
+        );
+      }
+    }
+
+    room.activeRound.skips.push({
+      playerId: player.id,
+      playerName: player.name,
+      team: player.team,
+      passedTo: target.name,
+      ...(priorGuessText ? { priorGuessText } : {})
+    });
+
+    socket.emit('guess:result', {
+      status: 'skipped',
+      points: 0,
+      message: `Você passou a vez para ${target.name} (conta como pulo).`
+    });
+
+    // Promote requester to immediately next slot in the team queue
+    if (targetIdx !== ts.index + 1) {
+      ts.queue.splice(targetIdx, 1);
+      ts.queue.splice(ts.index + 1, 0, target.id);
+    }
+
+    this._advanceTeamTurn(room, player.team, false);
+
+    const targetSocket = this.io.sockets.sockets.get(target.id);
+    if (targetSocket) {
+      targetSocket.emit('feed:event', {
+        type: 'info',
+        text: `${player.name} passou a vez para você!`
+      });
+    }
+
+    this.broadcastRoomState(room);
+    this._checkAllResponded(room);
+    return { ok: true };
+  }
+
+  declineTeamTurnRequest(socket, targetPlayerId) {
+    const code = socket.data?.roomCode;
+    if (!code) return { ok: false, error: 'Você não está em uma sala.' };
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.activeRound || !this._isTeamMode(room)) {
+      return { ok: false, error: 'Nenhuma rodada ativa no momento.' };
+    }
+    const player = room.players.get(socket.id);
+    if (!player || !player.team) {
+      return { ok: false, error: 'Você não está em um time.' };
+    }
+    const ts = room.activeRound.teamState?.[player.team];
+    if (!ts || ts.finished || ts.activePlayerId !== player.id) {
+      return { ok: false, error: 'Não é a sua vez.' };
+    }
+    if (!Array.isArray(ts.turnRequests)) ts.turnRequests = [];
+    const tid = targetPlayerId ? String(targetPlayerId) : '';
+    const declined = tid
+      ? ts.turnRequests.filter((r) => r.playerId === tid)
+      : [...ts.turnRequests];
+    ts.turnRequests = tid
+      ? ts.turnRequests.filter((r) => r.playerId !== tid)
+      : [];
+    for (const r of declined) {
+      const targetSocket = this.io.sockets.sockets.get(r.playerId);
+      if (targetSocket) {
+        targetSocket.emit('feed:event', {
+          type: 'info',
+          text: `${player.name} preferiu manter a vez.`
+        });
+      }
+    }
+    this.broadcastRoomState(room);
+    return { ok: true };
+  }
+
   _checkAllResponded(room) {
     if (room.status !== 'playing') return;
     const activePlayers = Array.from(room.players.values()).filter((p) => p.connected);
@@ -1739,7 +1962,8 @@ class GameManager {
           endsAt: null,
           remainingMs: 0,
           finished: true,
-          queue: []
+          queue: [],
+          turnRequests: []
         };
         continue;
       }
@@ -1759,7 +1983,10 @@ class GameManager {
             name: p ? p.name : '?',
             responseStatus: p ? p.responseStatus : 'skipped'
           };
-        })
+        }),
+        turnRequests: Array.isArray(ts.turnRequests)
+          ? ts.turnRequests.map((r) => ({ playerId: r.playerId, playerName: r.playerName }))
+          : []
       };
     }
     return out;
@@ -1937,7 +2164,11 @@ class GameManager {
                 ? 'skipped'
                 : p.responseStatus === 'timeout'
                   ? 'timeout'
-                  : 'answered',
+                  : room.settings.scoringMode === 'speed'
+                    ? p.responseStatus === 'correct'
+                      ? 'solved'
+                      : 'timeout'
+                    : 'answered',
           lastPoints: showExact ? p.lastPoints : 0,
           dleAttempts: p.dleAttempts || 0,
           isFirst: showExact
