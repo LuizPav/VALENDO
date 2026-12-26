@@ -1,5 +1,5 @@
 ---
-name: QuizHub
+name: VALENDO
 description: Late-night broadcast eyecatch design system for real-time multiplayer anime, series, and movie quizzes
 colors:
   carbon-ink: "#101115"
@@ -114,12 +114,12 @@ components:
     padding: "20px 22px"
 ---
 
-# Design System: QuizHub
+# Design System: VALENDO
 
 ## Overview
 **Creative North Star: "Late-Night Broadcast Eyecatch"**
 
-QuizHub borrows its visual discipline from late-night television broadcasts and mid-episode eyecatch title cards: matte carbon-ink surfaces keep the screening room quiet so the 16:9 anime, TV series, movie frame, or character artwork commands every ounce of color and attention. Controls snap with zero decorative blur, zero gradients, and unmistakable contrast built for friends racing on desktop Discord calls and mobile phones in dim rooms.
+VALENDO borrows its visual discipline from late-night television broadcasts and mid-episode eyecatch title cards: matte carbon-ink surfaces keep the screening room quiet so the 16:9 anime, TV series, movie frame, or character artwork commands every ounce of color and attention. Controls snap with zero decorative blur, zero gradients, and unmistakable contrast built for friends racing on desktop Discord calls and mobile phones in dim rooms.
 
 The system explicitly rejects generic dark-glass purple/cyan SaaS aesthetics, gradient headline text, ambient glowing background orbs, eyebrow kickers stacked over headings, one-sided rounded accent bars, and raw emojis used as UI icons.
 

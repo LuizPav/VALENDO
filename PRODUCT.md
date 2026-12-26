@@ -12,11 +12,11 @@ Groups of friends who watch anime, TV series, and movies together while on voice
 
 ## Product Purpose
 
-QuizHub is a real-time multiplayer guessing game for anime, characters, openings, TV series, and movies built for fast, frictionless group sessions. Players compete to identify titles from episode stills, character portraits, 30-second openings, TV frames, or text-free movie scenes. Success means a group of friends can open a shared link, jump into a room without creating accounts, switch modes and rules between matches, and play fair rounds together on phones and PCs.
+VALENDO is a real-time multiplayer guessing game for anime, characters, openings, TV series, and movies built for fast, frictionless group sessions. Players compete to identify titles from episode stills, character portraits, 30-second openings, TV frames, or text-free movie scenes. Success means a group of friends can open a shared link, jump into a room without creating accounts, switch modes and rules between matches, and play fair rounds together on phones and PCs.
 
 ## Positioning
 
-Unlike account-gated or single-mode trivia platforms, QuizHub lets any group join with just a nickname and link, freely switch between five distinct quiz modes (*Animes*, *Personagens*, *Openings*, *Séries*, and *Filmes*) inside the same lobby, toggle between *Tentativa Única* (classic 1-guess) and *Velocidade (Gartic)* (unlimited guesses, 10/8/6/5/4 points), combine Popularity tiers, multi-select Genres/Demographics (including Crime), Minimum Release Year, and character-specific anime filters, and configure an optional round timer with automatic sudden-death tiebreakers — all in Brazilian Portuguese (`pt-BR`).
+Unlike account-gated or single-mode trivia platforms, VALENDO lets any group join with just a nickname and link, freely switch between five distinct quiz modes (*Animes*, *Personagens*, *Openings*, *Séries*, and *Filmes*) inside the same lobby, toggle between *Tentativa Única* (classic 1-guess) and *Velocidade (Gartic)* (unlimited guesses, 10/8/6/5/4 points), combine Popularity tiers, multi-select Genres/Demographics (including Crime), Minimum Release Year, and character-specific anime filters, and configure an optional round timer with automatic sudden-death tiebreakers — all in Brazilian Portuguese (`pt-BR`).
 
 ## Operating Context
 
@@ -49,7 +49,7 @@ Unlike account-gated or single-mode trivia platforms, QuizHub lets any group joi
 
 ## Brand Commitments
 
-- **Name:** `QuizHub`
+- **Name:** `VALENDO`
 - **Language & Voice:** Brazilian Portuguese (`pt-BR`); casual, direct, energetic party-game tone without clutter or formal jargon.
 
 ## Evidence on Hand
