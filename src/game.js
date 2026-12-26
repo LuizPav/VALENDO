@@ -8,6 +8,7 @@ const REVEAL_CURTAIN_MS = 1_200; // 1.2s suspense animation before showing revea
 const DISCONNECT_ADVANCE_DELAY_MS = 3_000; // brief grace before advancing round if a player drops
 const SPEED_POINTS = [10, 8, 6, 5]; // 5th+ correct player receives 4
 const MAX_OVERTIME_ROUNDS = 10;
+const MARATHON_ALL_MODES = ['anime', 'character', 'opening', 'series', 'movie', 'dle'];
 const ANIME_UNSUPPORTED_GENRES = new Set(['Crime']);
 const SERIES_SUPPORTED_GENRES = new Set([
   'Action',
@@ -113,23 +114,110 @@ class GameManager {
     }
   }
 
-  getProviderForRoom(room) {
-    if (room.settings.mode === 'character') {
+  getProviderForMode(mode) {
+    if (mode === 'character') {
       return this.characterProvider || null;
     }
-    if (room.settings.mode === 'opening') {
+    if (mode === 'opening') {
       return this.openingProvider || null;
     }
-    if (room.settings.mode === 'series') {
+    if (mode === 'series') {
       return this.seriesProvider || null;
     }
-    if (room.settings.mode === 'movie') {
+    if (mode === 'movie') {
       return this.movieProvider || null;
     }
-    if (room.settings.mode === 'dle') {
+    if (mode === 'dle') {
       return this.dleProvider || null;
     }
-    return this.animeProvider;
+    if (mode === 'anime') {
+      return this.animeProvider || null;
+    }
+    return null;
+  }
+
+  getProviderForRoom(room) {
+    if (room.settings.mode === 'marathon') {
+      return this.animeProvider || null;
+    }
+    return this.getProviderForMode(room.settings.mode);
+  }
+
+  _getModePoolCount(mode) {
+    const prov = this.getProviderForMode(mode);
+    if (!prov) return 0;
+    if (mode === 'dle') {
+      return typeof prov.getFilteredCount === 'function' ? prov.getFilteredCount('all') : 0;
+    }
+    return Array.isArray(prov.catalog) ? prov.catalog.length : 0;
+  }
+
+  _getAvailableMarathonModes(room) {
+    const configured =
+      Array.isArray(room?.settings?.marathonModes) && room.settings.marathonModes.length > 0
+        ? room.settings.marathonModes
+        : MARATHON_ALL_MODES;
+    const ready = configured.filter(
+      (m) => MARATHON_ALL_MODES.includes(m) && this._getModePoolCount(m) > 0
+    );
+    if (ready.length > 0) return ready;
+    return MARATHON_ALL_MODES.filter((m) => this._getModePoolCount(m) > 0);
+  }
+
+  _shuffleArray(arr) {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  _pickNextMarathonMode(room, excludeSet = null) {
+    const available = this._getAvailableMarathonModes(room);
+    if (available.length === 0) return null;
+    if (!Array.isArray(room.marathonBag)) room.marathonBag = [];
+    room.marathonBag = room.marathonBag.filter((m) => available.includes(m));
+    if (room.marathonBag.length === 0) {
+      room.marathonBag = this._shuffleArray(available);
+      if (room.marathonBag.length > 1 && room.marathonBag[0] === room.lastMarathonMode) {
+        const swapIdx = 1 + Math.floor(Math.random() * (room.marathonBag.length - 1));
+        [room.marathonBag[0], room.marathonBag[swapIdx]] = [
+          room.marathonBag[swapIdx],
+          room.marathonBag[0]
+        ];
+      }
+    }
+    let pickIdx = 0;
+    if (excludeSet && excludeSet.size > 0) {
+      const found = room.marathonBag.findIndex((m) => !excludeSet.has(m));
+      if (found >= 0) {
+        pickIdx = found;
+      } else {
+        const fallback = available.find((m) => !excludeSet.has(m));
+        if (fallback) {
+          room.lastMarathonMode = fallback;
+          return fallback;
+        }
+        return null;
+      }
+    }
+    const [picked] = room.marathonBag.splice(pickIdx, 1);
+    room.lastMarathonMode = picked;
+    return picked;
+  }
+
+  _getUsedIdsSet(room, subMode) {
+    if (room.settings.mode !== 'marathon') {
+      return room.usedAnimeIds;
+    }
+    if (!(room.usedIdsByMode instanceof Map)) {
+      room.usedIdsByMode = new Map();
+    }
+    if (!room.usedIdsByMode.has(subMode)) {
+      room.usedIdsByMode.set(subMode, new Set());
+    }
+    return room.usedIdsByMode.get(subMode);
   }
 
   storeMedia(upstreamUrl, contentType, filename = null, ttlMs = 30 * 60 * 1000) {
@@ -189,7 +277,8 @@ class GameManager {
       hostId: socket.id,
       status: 'lobby', // lobby | loading | playing | revealing | reveal | finished
       settings: {
-        mode: 'anime', // 'anime' | 'character' | 'opening' | 'series' | 'movie' | 'dle'
+        mode: 'anime', // 'anime' | 'character' | 'opening' | 'series' | 'movie' | 'dle' | 'marathon'
+        marathonModes: [...MARATHON_ALL_MODES],
         openingFormat: 'audio', // 'audio' | 'video'
         dleTheme: 'all', // 'all' | themeId
         scoringMode: 'classic', // 'classic' | 'speed'
@@ -207,6 +296,9 @@ class GameManager {
       isOvertime: false,
       overtimeRound: 0,
       usedAnimeIds: new Set(),
+      usedIdsByMode: new Map(),
+      marathonBag: [],
+      lastMarathonMode: null,
       activeRound: null,
       nextRoundPromise: null,
       roundTimer: null,
@@ -625,18 +717,19 @@ class GameManager {
 
   _syncPlayerMidGame(room, socket, player) {
     if (room.status === 'lobby') return;
-    const roomProvider = this.getProviderForRoom(room);
+    const effectiveMode = room.activeRound?.mode || room.settings.mode;
+    const roomProvider = this.getProviderForMode(effectiveMode) || this.getProviderForRoom(room);
 
     // Always send full autocomplete catalog for any non-lobby state (including 'loading')
-    if (room.settings.mode === 'dle' && room.activeRound?.dleTheme && this.dleProvider) {
+    if (effectiveMode === 'dle' && room.activeRound?.dleTheme && this.dleProvider) {
       socket.emit('game:catalog', {
         mode: 'dle',
         dleTheme: room.activeRound.dleTheme,
         animes: this.dleProvider.getCatalogForTheme(room.activeRound.dleTheme)
       });
-    } else {
+    } else if (effectiveMode !== 'marathon') {
       socket.emit('game:catalog', {
-        mode: room.settings.mode,
+        mode: effectiveMode,
         animes: this._getFullAutocompleteList(roomProvider)
       });
     }
@@ -829,8 +922,20 @@ class GameManager {
     const room = this._getHostRoom(socket);
     if (!room || room.status !== 'lobby') return;
 
-    if (['anime', 'character', 'opening', 'series', 'movie', 'dle'].includes(updates.mode)) {
+    if (['anime', 'character', 'opening', 'series', 'movie', 'dle', 'marathon'].includes(updates.mode)) {
       room.settings.mode = updates.mode;
+    }
+    if (Array.isArray(updates.marathonModes)) {
+      const cleaned = [
+        ...new Set(
+          updates.marathonModes
+            .map((m) => String(m || '').trim().toLowerCase())
+            .filter((m) => MARATHON_ALL_MODES.includes(m))
+        )
+      ];
+      if (cleaned.length > 0) {
+        room.settings.marathonModes = cleaned;
+      }
     }
     if (['audio', 'video'].includes(updates.openingFormat)) {
       room.settings.openingFormat = updates.openingFormat;
@@ -934,6 +1039,9 @@ class GameManager {
     room.isOvertime = false;
     room.overtimeRound = 0;
     room.usedAnimeIds = new Set();
+    room.usedIdsByMode = new Map();
+    room.marathonBag = [];
+    room.lastMarathonMode = null;
     room.activeRound = null;
     room.nextRoundPromise = null;
     room.finishEndsAt = null;
@@ -1003,6 +1111,40 @@ class GameManager {
         console.warn(`[Room ${room.code}] Failed to load DLE theme:`, err?.message || err);
       }
       if (!this.rooms.has(room.code)) return;
+    }
+
+    const isMarathon = room.settings.mode === 'marathon';
+
+    if (isMarathon) {
+      const wantDle = (room.settings.marathonModes || MARATHON_ALL_MODES).includes('dle');
+      if (wantDle && this.dleProvider && !this.dleProvider.isReady && typeof this.dleProvider.ensureThemeLoaded === 'function') {
+        try {
+          await this.dleProvider.ensureThemeLoaded('all');
+        } catch (err) {
+          console.warn(`[Room ${room.code}] Failed to warm DLE for marathon:`, err?.message || err);
+        }
+        if (!this.rooms.has(room.code)) return;
+      }
+      const availableModes = this._getAvailableMarathonModes(room);
+      if (availableModes.length === 0) {
+        room.status = 'lobby';
+        this.broadcastRoomState(room);
+        socket.emit('room:error', {
+          message: 'Nenhum modo está carregado para a Maratona no momento. Tente novamente em alguns segundos.'
+        });
+        return;
+      }
+      const totalPoolCount = availableModes.reduce((sum, m) => sum + this._getModePoolCount(m), 0);
+      room.matchRounds = Math.min(room.settings.rounds, totalPoolCount);
+      if (room.settings.rounds > totalPoolCount) {
+        this.io.to(room.code).emit('feed:event', {
+          type: 'info',
+          text: `Rodadas ajustadas para ${room.matchRounds} (limite da Maratona).`
+        });
+      }
+      this.broadcastRoomState(room);
+      await this._startNextRound(room);
+      return;
     }
 
     const isDle = room.settings.mode === 'dle';
@@ -1079,61 +1221,112 @@ class GameManager {
       }
     }
 
-    const activeProv = this.getProviderForRoom(room);
-    if (!activeProv) {
-      room.status = 'lobby';
-      this.broadcastRoomState(room);
-      this.io.to(room.code).emit('room:error', {
-        message: 'Este modo está indisponível neste servidor no momento.'
-      });
-      return;
+    const isMarathon = room.settings.mode === 'marathon';
+
+    if (!isMarathon) {
+      const activeProv = this.getProviderForRoom(room);
+      if (!activeProv) {
+        room.status = 'lobby';
+        this.broadcastRoomState(room);
+        this.io.to(room.code).emit('room:error', {
+          message: 'Este modo está indisponível neste servidor no momento.'
+        });
+        return;
+      }
     }
 
     room.status = 'loading';
     this.broadcastRoomState(room);
 
-    const isDle = room.settings.mode === 'dle';
-    const filters = this._getRoomFilters(room);
-    let roundData;
-    try {
-      if (isDle) {
-        roundData = await activeProv.getRandomRound(
-          room.settings.dleTheme || 'all',
-          room.usedAnimeIds,
-          room.lastDleTheme || null
-        );
-        room.lastDleTheme = roundData.dleTheme;
-      } else {
-        if (room.nextRoundPromise) {
-          roundData = await room.nextRoundPromise;
-          room.nextRoundPromise = null;
-        }
-        if (!roundData) {
-          roundData = await activeProv.getRandomRound(
-            filters,
-            room.usedAnimeIds,
-            room.settings.openingFormat
-          );
+    const baseFilters = isMarathon
+      ? normalizeFilters({ popularityTier: 'popular' })
+      : this._getRoomFilters(room);
+
+    let roundMode = room.settings.mode;
+    let roundProv = isMarathon ? null : this.getProviderForRoom(room);
+    let roundData = null;
+
+    if (isMarathon) {
+      const triedModes = new Set();
+      let lastErr = null;
+      while (true) {
+        const candidateMode = this._pickNextMarathonMode(room, triedModes);
+        if (!candidateMode) break;
+        triedModes.add(candidateMode);
+        const prov = this.getProviderForMode(candidateMode);
+        if (!prov) continue;
+        const usedSet = this._getUsedIdsSet(room, candidateMode);
+        try {
+          if (candidateMode === 'dle') {
+            roundData = await prov.getRandomRound('all', usedSet, room.lastDleTheme || null);
+            room.lastDleTheme = roundData.dleTheme;
+          } else {
+            roundData = await prov.getRandomRound(
+              baseFilters,
+              usedSet,
+              room.settings.openingFormat
+            );
+          }
+          roundMode = candidateMode;
+          roundProv = prov;
+          break;
+        } catch (err) {
+          lastErr = err;
+          console.warn(`[Room ${room.code}] Marathon sub-mode "${candidateMode}" failed, trying another:`, err.message);
         }
       }
-    } catch (err) {
-      console.error(`[Room ${room.code}] Failed to load round:`, err.message);
-      room.status = 'lobby';
-      this.broadcastRoomState(room);
-      this.io.to(room.code).emit('room:error', {
-        message: isDle
-          ? err.message
-          : `Erro ao buscar mídia na ${activeProv.providerName} API. Tente iniciar novamente.`
-      });
-      return;
+      if (!roundData || !roundProv) {
+        console.error(`[Room ${room.code}] Failed to load marathon round:`, lastErr?.message || 'no modes');
+        room.status = 'lobby';
+        this.broadcastRoomState(room);
+        this.io.to(room.code).emit('room:error', {
+          message: 'Erro ao sortear rodada da Maratona. Tente iniciar novamente.'
+        });
+        return;
+      }
+    } else {
+      const isDleSingle = roundMode === 'dle';
+      try {
+        if (isDleSingle) {
+          roundData = await roundProv.getRandomRound(
+            room.settings.dleTheme || 'all',
+            room.usedAnimeIds,
+            room.lastDleTheme || null
+          );
+          room.lastDleTheme = roundData.dleTheme;
+        } else {
+          if (room.nextRoundPromise) {
+            roundData = await room.nextRoundPromise;
+            room.nextRoundPromise = null;
+          }
+          if (!roundData) {
+            roundData = await roundProv.getRandomRound(
+              baseFilters,
+              room.usedAnimeIds,
+              room.settings.openingFormat
+            );
+          }
+        }
+      } catch (err) {
+        console.error(`[Room ${room.code}] Failed to load round:`, err.message);
+        room.status = 'lobby';
+        this.broadcastRoomState(room);
+        this.io.to(room.code).emit('room:error', {
+          message: isDleSingle
+            ? err.message
+            : `Erro ao buscar mídia na ${roundProv.providerName} API. Tente iniciar novamente.`
+        });
+        return;
+      }
     }
 
     if (!this.rooms.has(room.code)) return;
 
+    const isDle = roundMode === 'dle';
+    const isOpening = roundMode === 'opening';
     room.currentRound += 1;
-    room.usedAnimeIds.add(roundData.anime.id);
+    this._getUsedIdsSet(room, roundMode).add(roundData.anime.id);
 
-    const isOpening = room.settings.mode === 'opening';
     const frameToken =
       !isOpening && !isDle && roundData.imageBuffer
         ? this.storeFrame(roundData.imageBuffer, roundData.contentType)
@@ -1144,7 +1337,8 @@ class GameManager {
         : null;
 
     room.activeRound = {
-      mode: room.settings.mode,
+      mode: roundMode,
+      isMarathon,
       openingFormat: roundData.openingFormat || room.settings.openingFormat || 'audio',
       dleTheme: isDle ? roundData.dleTheme : null,
       dleThemeLabel: isDle ? roundData.dleThemeLabel : '',
@@ -1238,7 +1432,12 @@ class GameManager {
       this.io.to(room.code).emit('game:catalog', {
         mode: 'dle',
         dleTheme: roundData.dleTheme,
-        animes: activeProv.getCatalogForTheme(roundData.dleTheme)
+        animes: roundProv.getCatalogForTheme(roundData.dleTheme)
+      });
+    } else if (isMarathon) {
+      this.io.to(room.code).emit('game:catalog', {
+        mode: roundMode,
+        animes: this._getFullAutocompleteList(roundProv)
       });
     }
     this.broadcastRoomState(room);
@@ -1249,9 +1448,9 @@ class GameManager {
     }
 
     // Pre-fetch next round in the background
-    if (!isDle && room.currentRound < (room.matchRounds || room.settings.rounds)) {
-      room.nextRoundPromise = activeProv
-        .getRandomRound(filters, room.usedAnimeIds, room.settings.openingFormat)
+    if (!isDle && !isMarathon && room.currentRound < (room.matchRounds || room.settings.rounds)) {
+      room.nextRoundPromise = roundProv
+        .getRandomRound(baseFilters, room.usedAnimeIds, room.settings.openingFormat)
         .catch(() => null);
     }
   }
@@ -2195,6 +2394,7 @@ class GameManager {
     const totalRounds = room.matchRounds || room.settings.rounds;
     return {
       mode: r.mode,
+      isMarathon: Boolean(r.isMarathon),
       openingFormat: r.openingFormat,
       dleTheme: r.dleTheme || null,
       dleThemeLabel: r.dleThemeLabel || '',
@@ -2228,6 +2428,7 @@ class GameManager {
 
     return {
       mode: r.mode,
+      isMarathon: Boolean(r.isMarathon),
       openingFormat: r.openingFormat,
       dleTheme: r.dleTheme || null,
       dleThemeLabel: r.dleThemeLabel || '',
@@ -2282,19 +2483,26 @@ class GameManager {
       .map((p) => p.name);
     const activeProv = this.getProviderForRoom(room);
     const filters = this._getRoomFilters(room);
-    const filteredCount = activeProv
-      ? room.settings.mode === 'dle'
-        ? activeProv.getFilteredCount(room.settings.dleTheme || 'all')
-        : activeProv.getFilteredCount
-          ? activeProv.getFilteredCount(filters)
-          : activeProv.catalog.length
-      : 0;
+    const filteredCount =
+      room.settings.mode === 'marathon'
+        ? this._getAvailableMarathonModes(room).reduce(
+            (sum, m) => sum + this._getModePoolCount(m),
+            0
+          )
+        : activeProv
+          ? room.settings.mode === 'dle'
+            ? activeProv.getFilteredCount(room.settings.dleTheme || 'all')
+            : activeProv.getFilteredCount
+              ? activeProv.getFilteredCount(filters)
+              : activeProv.catalog.length
+          : 0;
 
     this.io.to(room.code).emit('room:state', {
       code: room.code,
       hostId: room.hostId,
       status: room.status,
       settings: room.settings,
+      activeRoundMode: room.activeRound?.mode || null,
       currentRound: room.currentRound,
       isOvertime: room.isOvertime,
       overtimeRound: room.overtimeRound,
