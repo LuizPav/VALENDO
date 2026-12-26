@@ -178,7 +178,7 @@ async function fetchJsonWithTimeout(url, opts = {}, timeoutMs = 14000) {
       ...opts,
       signal: ctrl.signal,
       headers: {
-        'User-Agent': 'QuizHub/1.0 (multiplayer-dle)',
+        'User-Agent': 'Valendo/1.0 (multiplayer-dle)',
         ...(opts.headers || {})
       }
     });

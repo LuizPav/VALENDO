@@ -1,7 +1,7 @@
 {
-  "name": "animequiz",
+  "name": "valendo",
   "version": "1.0.0",
-  "description": "Quiz multiplayer de frames, personagens e openings de anime",
+  "description": "VALENDO — Quiz multiplayer em tempo real de animes, personagens, openings, séries, filmes e Modo DLE",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

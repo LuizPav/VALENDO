@@ -84,7 +84,7 @@ class AniListMetaService {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
-            'User-Agent': 'AnimeQuiz/1.0'
+            'User-Agent': 'Valendo/1.0'
           },
           body: JSON.stringify({
             query: ANIME_META_QUERY,

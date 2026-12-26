@@ -20,7 +20,7 @@ function isLikelySequelSeason(title) {
 const KITSU_HEADERS = {
   Accept: 'application/vnd.api+json',
   'Content-Type': 'application/vnd.api+json',
-  'User-Agent': 'AnimeQuiz/1.0'
+  'User-Agent': 'Valendo/1.0'
 };
 
 class KitsuService {
@@ -317,7 +317,7 @@ class KitsuService {
   async _downloadImage(url) {
     try {
       const res = await fetch(url, {
-        headers: { 'User-Agent': 'AnimeQuiz/1.0' }
+        headers: { 'User-Agent': 'Valendo/1.0' }
       });
       if (!res.ok) return null;
       const contentType = res.headers.get('content-type') || 'image/jpeg';

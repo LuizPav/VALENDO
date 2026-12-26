@@ -107,7 +107,7 @@ class OpeningService {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'User-Agent': 'AnimeQuiz/1.0'
+        'User-Agent': 'Valendo/1.0'
       },
       body: JSON.stringify({
         anime_search_filter: {
@@ -228,7 +228,7 @@ class OpeningService {
       try {
         const res = await fetch(url, {
           method: 'HEAD',
-          headers: { 'User-Agent': 'AnimeQuiz/1.0' }
+          headers: { 'User-Agent': 'Valendo/1.0' }
         });
         if (res.ok) {
           return {

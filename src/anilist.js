@@ -301,7 +301,7 @@ class AniListCharacterService {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
-            'User-Agent': 'AnimeQuiz/1.0'
+            'User-Agent': 'Valendo/1.0'
           },
           body: JSON.stringify({ query, variables }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -396,7 +396,7 @@ class AniListCharacterService {
           const res = await fetch(`${JIKAN_TOP_CHARS_ENDPOINT}?page=${page}`, {
             headers: {
               Accept: 'application/json',
-              'User-Agent': 'AnimeQuiz/1.0'
+              'User-Agent': 'Valendo/1.0'
             },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
           });
@@ -717,7 +717,7 @@ class AniListCharacterService {
   async _downloadImage(url) {
     try {
       const res = await fetch(url, {
-        headers: { 'User-Agent': 'AnimeQuiz/1.0' },
+        headers: { 'User-Agent': 'Valendo/1.0' },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       });
       if (!res.ok) return null;

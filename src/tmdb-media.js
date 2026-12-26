@@ -68,7 +68,7 @@ class TmdbMediaService {
 
     const headers = {
       Accept: 'application/json',
-      'User-Agent': 'AnimeQuiz/1.0'
+      'User-Agent': 'Valendo/1.0'
     };
 
     if (this.isBearerToken) {
@@ -474,7 +474,7 @@ class TmdbMediaService {
     for (const size of sizes) {
       try {
         const res = await fetch(`${TMDB_IMG_BASE}/${size}${imagePath}`, {
-          headers: { 'User-Agent': 'AnimeQuiz/1.0' },
+          headers: { 'User-Agent': 'Valendo/1.0' },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
         });
         if (!res.ok) continue;
