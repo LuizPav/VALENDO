@@ -26,6 +26,11 @@
       <div class="topbar-right">
         <span id="catalog-pill" class="status-pill hidden" role="status" aria-live="polite">Carregando catálogo...</span>
         <span id="topbar-room-code" class="room-tag hidden">SALA ----</span>
+        <button type="button" id="btn-sfx-toggle" class="btn btn-ghost btn-sm btn-sfx" aria-pressed="true" aria-label="Silenciar efeitos sonoros" title="Efeitos sonoros">
+          <svg id="ico-sfx-on" class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="ico-sfx-off" class="ico hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <span class="btn-sfx-label">SFX</span>
+        </button>
         <button type="button" id="btn-help" class="btn btn-ghost btn-sm" aria-haspopup="dialog" aria-label="Como jogar">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span class="btn-label-full">Como jogar</span>
@@ -217,6 +222,13 @@
                         <span>Pistas de atributos</span>
                       </div>
                     </button>
+                    <button type="button" class="mode-card mode-card-marathon" data-mode="marathon" aria-pressed="false">
+                      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                      <div class="mode-text">
+                        <strong>Maratona</strong>
+                        <span>Modo aleatório a cada rodada</span>
+                      </div>
+                    </button>
                   </div>
                   <p id="mode-unavailable-note" class="field-hint hidden" role="status" aria-live="polite"></p>
                 </div>
@@ -234,6 +246,18 @@
                     <button type="button" class="preset-chip genre-chip" data-dle-theme="mha" aria-pressed="false">My Hero Academia</button>
                     <button type="button" class="preset-chip genre-chip" data-dle-theme="blackclover" aria-pressed="false">Black Clover</button>
                     <button type="button" class="preset-chip genre-chip" data-dle-theme="general" aria-pressed="false">Animes em Geral</button>
+                  </div>
+                </div>
+
+                <div id="marathon-modes-wrap" class="opening-format-wrap marathon-modes-wrap hidden">
+                  <span class="meta-label">Modos na Maratona <span class="label-opt">(mín. 1)</span></span>
+                  <div id="marathon-modes-selector" class="preset-chips dle-theme-chips marathon-modes-chips" role="group" aria-label="Modos na Maratona">
+                    <button type="button" class="preset-chip genre-chip active" data-marathon-mode="anime" aria-pressed="true">Animes</button>
+                    <button type="button" class="preset-chip genre-chip active" data-marathon-mode="character" aria-pressed="true">Personagens</button>
+                    <button type="button" class="preset-chip genre-chip active" data-marathon-mode="opening" aria-pressed="true">Openings</button>
+                    <button type="button" class="preset-chip genre-chip active" data-marathon-mode="series" aria-pressed="true">Séries</button>
+                    <button type="button" class="preset-chip genre-chip active" data-marathon-mode="movie" aria-pressed="true">Filmes</button>
+                    <button type="button" class="preset-chip genre-chip active" data-marathon-mode="dle" aria-pressed="true">Modo DLE</button>
                   </div>
                 </div>
 
@@ -766,7 +790,8 @@
       <div class="modal-body">
         <h4 class="help-section-title">Modos</h4>
         <ul class="help-list">
-          <li><strong>6 Modos:</strong> <em>Animes</em> (cenas), <em>Personagens</em> (retratos), <em>Openings</em> (30s em áudio ou vídeo), <em>Séries</em> (frames de TV), <em>Filmes</em> (cenas sem texto) e <em>Modo DLE</em> (pistas por atributo estilo AnimeDle/PokeDLE).</li>
+          <li><strong>7 Modos:</strong> <em>Animes</em> (cenas), <em>Personagens</em> (retratos), <em>Openings</em> (30s em áudio ou vídeo), <em>Séries</em> (frames de TV), <em>Filmes</em> (cenas sem texto), <em>Modo DLE</em> (pistas por atributo) e <em>Maratona</em> (sorteia um modo diferente a cada rodada).</li>
+          <li><strong>Efeitos sonoros (SFX):</strong> use o botão <em>SFX</em> no topo para ativar ou silenciar alertas de vez, pedido de vez, acerto, erro, contagem regressiva e pódio.</li>
           <li><strong>Filtros inteligentes:</strong> combine gêneros/demografias, popularidade, ano mínimo e animes específicos em <em>Personagens</em>. No <em>Modo DLE</em>, escolha um universo (<em>One Piece</em>, <em>Naruto</em>, <em>Pokémon</em>, <em>Dragon Ball</em>, <em>AoT</em>, <em>Demon Slayer</em>, <em>MHA</em>, <em>Black Clover</em>, <em>Geral</em>) ou <em>Todos (Aleatório)</em>.</li>
         </ul>
         <h4 class="help-section-title">Pontuação e Ritmo</h4>
@@ -840,6 +865,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/sfx.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

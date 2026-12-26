@@ -62,7 +62,11 @@ const state = {
   myId: null,
   playerToken: null,
   room: null,
+  lobbyMode: 'anime',
   activeMode: 'anime',
+  marathonModes: ['anime', 'character', 'opening', 'series', 'movie', 'dle'],
+  lastTurnRequestCount: 0,
+  lastTickSec: null,
   openingFormat: 'audio',
   dleTheme: 'all',
   dleRoundTheme: '',
@@ -127,6 +131,9 @@ const el = {
   topbar: document.querySelector('.topbar'),
   catalogPill: document.getElementById('catalog-pill'),
   topbarRoomCode: document.getElementById('topbar-room-code'),
+  btnSfxToggle: document.getElementById('btn-sfx-toggle'),
+  icoSfxOn: document.getElementById('ico-sfx-on'),
+  icoSfxOff: document.getElementById('ico-sfx-off'),
   btnHelp: document.getElementById('btn-help'),
   btnReturnLobby: document.getElementById('btn-return-lobby'),
   btnLeaveRoom: document.getElementById('btn-leave-room'),
@@ -171,6 +178,8 @@ const el = {
   modeUnavailableNote: document.getElementById('mode-unavailable-note'),
   dleThemeWrap: document.getElementById('dle-theme-wrap'),
   dleThemeSelector: document.getElementById('dle-theme-selector'),
+  marathonModesWrap: document.getElementById('marathon-modes-wrap'),
+  marathonModesSelector: document.getElementById('marathon-modes-selector'),
   advancedFilters: document.getElementById('advanced-filters'),
   openingFormatWrap: document.getElementById('opening-format-wrap'),
   openingFormatSelector: document.getElementById('opening-format-selector'),
@@ -465,6 +474,7 @@ function isHost() {
 
 function getItemNoun(mode, count = 2) {
   const singular = count === 1;
+  if (mode === 'marathon') return singular ? 'item' : 'itens';
   if (mode === 'character' || mode === 'dle') return singular ? 'personagem' : 'personagens';
   if (mode === 'series') return singular ? 'série' : 'séries';
   if (mode === 'movie') return singular ? 'filme' : 'filmes';
@@ -610,8 +620,32 @@ function stopRoundTimer() {
   }
 }
 
+function syncSfxButtonUI() {
+  if (!el.btnSfxToggle || !window.ValendoSfx) return;
+  const isMuted = window.ValendoSfx.isMuted();
+  el.btnSfxToggle.classList.toggle('is-muted', isMuted);
+  el.btnSfxToggle.setAttribute('aria-pressed', String(!isMuted));
+  el.btnSfxToggle.setAttribute(
+    'aria-label',
+    isMuted ? 'Ativar efeitos sonoros' : 'Silenciar efeitos sonoros'
+  );
+  if (el.icoSfxOn) el.icoSfxOn.classList.toggle('hidden', isMuted);
+  if (el.icoSfxOff) el.icoSfxOff.classList.toggle('hidden', !isMuted);
+}
+
+if (el.btnSfxToggle) {
+  syncSfxButtonUI();
+  el.btnSfxToggle.addEventListener('click', () => {
+    if (!window.ValendoSfx) return;
+    const isMuted = window.ValendoSfx.toggle();
+    syncSfxButtonUI();
+    showToast(isMuted ? 'Efeitos sonoros silenciados.' : 'Efeitos sonoros ativados.');
+  });
+}
+
 function startRoundTimer(remainingMs) {
   stopRoundTimer();
+  state.lastTickSec = null;
   const ms = Number(remainingMs);
   if (!el.roundTimerBadge || !Number.isFinite(ms) || ms <= 0) return;
 
@@ -624,6 +658,14 @@ function startRoundTimer(remainingMs) {
     el.roundTimerBadge.textContent = formatSeconds(secs);
     el.roundTimerBadge.classList.remove('hidden');
     el.roundTimerBadge.classList.toggle('urgent', left <= 5000);
+    if (secs <= 5 && secs >= 1 && secs !== state.lastTickSec) {
+      state.lastTickSec = secs;
+      const isOpeningPlaying =
+        state.activeMode === 'opening' &&
+        Boolean(state.currentMediaUrl) &&
+        !getActiveMediaEl()?.paused;
+      window.ValendoSfx?.playTick(secs <= 3, isOpeningPlaying);
+    }
     if (el.timerLiveAlert) {
       if (!warned5 && secs <= 5 && secs > 0) {
         warned5 = true;
@@ -2201,23 +2243,37 @@ function updateTeamModeUI(teamMode) {
   updateGuessHintAndRules();
 }
 
-function updateModeUI(mode, openingFormat = null) {
-  const allowedModes = ['anime', 'character', 'opening', 'series', 'movie', 'dle'];
-  state.activeMode = allowedModes.includes(mode) ? mode : 'anime';
+function updateModeUI(mode, openingFormat = null, activeRoundMode = null) {
+  const allowedLobbyModes = ['anime', 'character', 'opening', 'series', 'movie', 'dle', 'marathon'];
+  const allowedRoundModes = ['anime', 'character', 'opening', 'series', 'movie', 'dle'];
+  state.lobbyMode = allowedLobbyModes.includes(mode) ? mode : 'anime';
+  const effectiveRoundMode =
+    activeRoundMode && allowedRoundModes.includes(activeRoundMode)
+      ? activeRoundMode
+      : state.lobbyMode === 'marathon'
+        ? state.activeMode && allowedRoundModes.includes(state.activeMode)
+          ? state.activeMode
+          : 'anime'
+        : state.lobbyMode;
+  state.activeMode = effectiveRoundMode;
   if (openingFormat === 'audio' || openingFormat === 'video') {
     state.openingFormat = openingFormat;
   }
 
+  const isMarathonLobby = state.lobbyMode === 'marathon';
   const isChar = state.activeMode === 'character';
   const isOpening = state.activeMode === 'opening';
   const isSeries = state.activeMode === 'series';
   const isMovie = state.activeMode === 'movie';
   const isDle = state.activeMode === 'dle';
+  const isDleLobby = state.lobbyMode === 'dle';
+  const isOpeningLobby = state.lobbyMode === 'opening';
+  const isCharLobby = state.lobbyMode === 'character';
   const isAudioOpening = isOpening && state.openingFormat === 'audio';
 
   el.modeSelector.querySelectorAll('.mode-card').forEach((card) => {
     const cardMode = card.dataset.mode;
-    const isActive = cardMode === state.activeMode;
+    const isActive = cardMode === state.lobbyMode;
     card.classList.toggle('active', isActive);
     card.setAttribute('aria-pressed', String(isActive));
 
@@ -2244,13 +2300,18 @@ function updateModeUI(mode, openingFormat = null) {
     }
   }
 
+  if (el.marathonModesWrap) {
+    el.marathonModesWrap.classList.toggle('hidden', !isMarathonLobby);
+  }
   if (el.dleThemeWrap) {
-    el.dleThemeWrap.classList.toggle('hidden', !isDle);
+    el.dleThemeWrap.classList.toggle('hidden', !isDleLobby);
   }
   if (el.advancedFilters) {
-    el.advancedFilters.classList.toggle('hidden', isDle);
+    el.advancedFilters.classList.toggle('hidden', isDleLobby || isMarathonLobby);
   }
-  el.openingFormatWrap.classList.toggle('hidden', !isOpening);
+  const showOpeningFormat =
+    isOpeningLobby || (isMarathonLobby && state.marathonModes.includes('opening'));
+  el.openingFormatWrap.classList.toggle('hidden', !showOpeningFormat);
   el.openingFormatSelector.querySelectorAll('.format-pill').forEach((pill) => {
     const isActive = pill.dataset.format === state.openingFormat;
     pill.classList.toggle('active', isActive);
@@ -2268,21 +2329,21 @@ function updateModeUI(mode, openingFormat = null) {
   }
 
   if (el.characterAnimesWrap) {
-    el.characterAnimesWrap.classList.toggle('hidden', !isChar);
-    if (isChar && !state.charAnimesLoaded) {
+    el.characterAnimesWrap.classList.toggle('hidden', !isCharLobby);
+    if (isCharLobby && !state.charAnimesLoaded) {
       fetchCharacterAnimes();
     }
   }
 
-  el.labelPopularity.textContent = isChar
+  el.labelPopularity.textContent = isCharLobby
     ? 'Popularidade (personagens)'
-    : isSeries
+    : state.lobbyMode === 'series'
       ? 'Popularidade (séries)'
-      : isMovie
+      : state.lobbyMode === 'movie'
         ? 'Popularidade (filmes)'
         : 'Popularidade (animes)';
 
-  el.gameModeBadge.textContent = isChar
+  const subBadgeLabel = isChar
     ? 'Personagens'
     : isDle
       ? 'Modo DLE'
@@ -2295,6 +2356,8 @@ function updateModeUI(mode, openingFormat = null) {
           : isMovie
             ? 'Filmes'
             : 'Animes';
+
+  el.gameModeBadge.textContent = isMarathonLobby ? `Maratona · ${subBadgeLabel}` : subBadgeLabel;
 
   el.frameCard.classList.toggle('mode-character', isChar);
   el.frameCard.classList.toggle('mode-opening-audio', isAudioOpening);
@@ -2469,7 +2532,7 @@ function emitSettings(
     }
   }
 
-  const mode = modeOverride || state.activeMode || 'anime';
+  const mode = modeOverride || state.lobbyMode || 'anime';
   const openingFormat = formatOverride || state.openingFormat || 'audio';
   const scoringMode = scoringOverride || state.scoringMode || 'classic';
 
@@ -2480,6 +2543,7 @@ function emitSettings(
 
   socket.emit('room:updateSettings', {
     mode,
+    marathonModes: [...state.marathonModes],
     openingFormat,
     dleTheme: state.dleTheme || 'all',
     scoringMode,
@@ -2526,6 +2590,43 @@ if (el.dleThemeSelector) {
     if (!chip || !isHost()) return;
     state.dleTheme = chip.dataset.dleTheme || 'all';
     syncDleThemeUI();
+    emitSettings(true);
+  });
+}
+
+function syncMarathonModesUI() {
+  if (!el.marathonModesSelector) return;
+  const activeSet = new Set(state.marathonModes);
+  el.marathonModesSelector.querySelectorAll('[data-marathon-mode]').forEach((chip) => {
+    const id = chip.dataset.marathonMode;
+    const unavailable =
+      (id === 'series' && state.seriesAvailable === false) ||
+      (id === 'movie' && state.movieAvailable === false);
+    const isActive = activeSet.has(id) && !unavailable;
+    chip.classList.toggle('active', isActive);
+    chip.setAttribute('aria-pressed', String(isActive));
+    chip.disabled = unavailable;
+  });
+}
+
+if (el.marathonModesSelector) {
+  el.marathonModesSelector.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-marathon-mode]');
+    if (!chip || chip.disabled || !isHost()) return;
+    const id = chip.dataset.marathonMode;
+    if (!id) return;
+    const idx = state.marathonModes.indexOf(id);
+    if (idx >= 0) {
+      if (state.marathonModes.length <= 1) {
+        showToast('Mantenha pelo menos 1 modo na Maratona.');
+        return;
+      }
+      state.marathonModes.splice(idx, 1);
+    } else {
+      state.marathonModes.push(id);
+    }
+    syncMarathonModesUI();
+    updateModeUI(state.lobbyMode);
     emitSettings(true);
   });
 }
@@ -3504,6 +3605,9 @@ function syncTeamTurnUI(room) {
       el.turnStatusBanner.textContent = `Sua vez de responder! (${teamLabel})`;
       if (el.turnRequestBar) {
         if (requests.length > 0) {
+          if (requests.length > state.lastTurnRequestCount) {
+            window.ValendoSfx?.playTurnRequest();
+          }
           el.turnRequestBar.classList.remove('hidden');
           el.turnRequestBar.classList.add('has-request');
           el.turnRequestBar.innerHTML = requests
@@ -3519,8 +3623,10 @@ function syncTeamTurnUI(room) {
           hideTurnRequestBar();
         }
       }
+      state.lastTurnRequestCount = requests.length;
       if (transitioned) {
         if (state.lastActiveTurnPlayerId !== null) {
+          window.ValendoSfx?.playTurnStart();
           showToast('Sua vez de responder!');
         }
         if (isDesktopFinePointer()) {
@@ -3529,6 +3635,7 @@ function syncTeamTurnUI(room) {
       }
       state.lastActiveTurnPlayerId = state.myId;
     } else {
+      state.lastTurnRequestCount = 0;
       state.hasRespondedThisRound = true;
       lockRoundInputs(true);
       closeAutocomplete();
@@ -3577,7 +3684,9 @@ function syncTeamTurnUI(room) {
 function renderGuestSummary(room) {
   const s = room.settings;
   const modeLabel =
-    s.mode === 'character'
+    s.mode === 'marathon'
+      ? `Maratona (${Array.isArray(s.marathonModes) ? s.marathonModes.length : 6} modos)`
+      : s.mode === 'character'
       ? 'Personagens'
       : s.mode === 'dle'
         ? `Modo DLE (${s.dleTheme === 'all' ? 'Todos aleatório' : s.dleTheme})`
@@ -3642,7 +3751,11 @@ socket.on('room:state', (room) => {
 
   state.roundTimeSec = Number(room.settings.roundTimeSec) || 0;
   state.dleTheme = room.settings.dleTheme || 'all';
+  if (Array.isArray(room.settings.marathonModes) && room.settings.marathonModes.length > 0) {
+    state.marathonModes = [...room.settings.marathonModes];
+  }
   syncDleThemeUI(room.dleThemes);
+  syncMarathonModesUI();
   state.selectedGenres = getRoomGenres(room.settings);
   state.selectedCharAnimes = Array.isArray(room.settings.characterAnimes)
     ? [...room.settings.characterAnimes]
@@ -3650,7 +3763,11 @@ socket.on('room:state', (room) => {
 
   updateScoringModeUI(room.settings.scoringMode || 'classic');
   updateTeamModeUI(room.settings.teamMode || 'ffa');
-  updateModeUI(room.settings.mode || 'anime', room.settings.openingFormat || 'audio');
+  updateModeUI(
+    room.settings.mode || 'anime',
+    room.settings.openingFormat || 'audio',
+    room.status !== 'lobby' ? room.activeRoundMode : null
+  );
 
   el.topbarRoomCode.textContent = `SALA ${room.code}`;
   el.lobbyRoomCode.textContent = room.code;
@@ -3840,6 +3957,8 @@ socket.on('room:state', (room) => {
       } else {
         setFrameLoadingState(false, 'Buscando opening aleatória...');
       }
+    } else if (room.settings.mode === 'marathon') {
+      setFrameLoadingState(false, 'Sorteando próximo modo da Maratona...');
     } else {
       setFrameLoadingState(false, 'Preparando próxima rodada...');
     }
@@ -3919,7 +4038,10 @@ socket.on('room:error', (payload) => {
 });
 
 socket.on('game:catalog', (payload) => {
-  if (payload?.mode) updateModeUI(payload.mode);
+  if (payload?.mode) {
+    const lobbyMode = state.room?.settings?.mode || state.lobbyMode || payload.mode;
+    updateModeUI(lobbyMode, null, payload.mode);
+  }
   state.catalog = Array.isArray(payload?.animes) ? payload.animes : [];
 });
 
@@ -3940,7 +4062,12 @@ socket.on('round:start', (round) => {
   clearRetryFeedbackTimer();
 
   if (round.scoringMode) updateScoringModeUI(round.scoringMode);
-  if (round.mode) updateModeUI(round.mode, round.openingFormat);
+  if (round.mode) {
+    const lobbyMode = round.isMarathon
+      ? 'marathon'
+      : state.room?.settings?.mode || round.mode;
+    updateModeUI(lobbyMode, round.openingFormat, round.mode);
+  }
 
   const isDleRound = round.mode === 'dle';
   if (el.dleStage) el.dleStage.classList.toggle('hidden', !isDleRound);
@@ -4057,6 +4184,7 @@ socket.on('dle:guessResult', (res = {}) => {
     renderDleBoard();
   }
   if (res.isCorrect) {
+    window.ValendoSfx?.playCorrect();
     state.mySpeedSolved = true;
     state.hasRespondedThisRound = true;
     closeAutocomplete();
@@ -4081,6 +4209,7 @@ socket.on('guess:result', (res) => {
 
   // Speed mode wrong guess: DO NOT lock inputs; let player retry immediately
   if (res.status === 'retry') {
+    window.ValendoSfx?.playWrong();
     closeAutocomplete();
     resetSkipConfirm();
     state.hasRetryFeedback = true;
@@ -4097,6 +4226,7 @@ socket.on('guess:result', (res) => {
 
   state.hasRetryFeedback = false;
   if (res.status === 'correct') {
+    window.ValendoSfx?.playCorrect();
     state.mySpeedSolved = true;
   }
   state.hasRespondedThisRound = true;
@@ -4154,6 +4284,7 @@ socket.on('round:revealing', (data = {}) => {
   el.guessBox.classList.add('hidden');
   el.waitingOthersBar.classList.add('hidden');
   if (el.revealCurtain) el.revealCurtain.classList.remove('hidden');
+  window.ValendoSfx?.playReveal();
   if (el.revealLiveStatus) el.revealLiveStatus.textContent = 'Revelando resultado da rodada...';
   if (data.posterImage) {
     const pre = new Image();
@@ -4306,6 +4437,7 @@ socket.on('round:reveal', (data) => {
       '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
 
     if (myWin) {
+      if (!state.mySpeedSolved) window.ValendoSfx?.playCorrect();
       const secs = (myWin.timeMs / 1000).toFixed(1);
       const pts = Number(myWin.points) || 0;
       if (myWin.isFirst) {
@@ -4325,6 +4457,7 @@ socket.on('round:reveal', (data) => {
         : 'Você pulou esta rodada';
       setVerdictBanner('verdict-skipped', icoSkip, skipMsg);
     } else if (myWrong) {
+      window.ValendoSfx?.playWrong();
       setVerdictBanner('verdict-wrong', icoX, `Não era esse — você chutou "${myWrong.guessText}"`);
     } else if (myTimeout) {
       setVerdictBanner('verdict-timeout', icoClock, 'Tempo esgotado nesta rodada');
@@ -4512,6 +4645,7 @@ function updateFinishedLiveStatus(ranking) {
 socket.on('game:finished', (data) => {
   stopRoundTimer();
   clearRetryFeedbackTimer();
+  window.ValendoSfx?.playFinish();
 
   const ranking = data.ranking || [];
   const isTeamFinished =
