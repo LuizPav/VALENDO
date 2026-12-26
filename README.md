@@ -89,16 +89,6 @@ npm run tunnel
 ```
 *(ou `npm run start:tunnel`)* — sobe o servidor e exibe a URL pública `https://....trycloudflare.com` direto no terminal.
 
-## ☁️ Deploy no Render
-
-1. Crie um **New → Web Service** conectado a este repositório.
-2. Configure:
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
-3. Adicione a variável de ambiente `TMDB_API_KEY` (opcional se quiser usar apenas Kitsu/AniList/Openings/DLE).
-
-> No Render, o subdomínio `*.onrender.com` é fixo no nome escolhido ao criar o serviço; para trocar a URL depois, crie um novo Web Service ou conecte um domínio próprio em **Settings → Custom Domains**.
-
 ## 🔌 Endpoints REST
 
 | Método | Rota | Descrição |
